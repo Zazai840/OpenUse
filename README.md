@@ -7,7 +7,7 @@ OpenUse is a planned open-source agent layer for stock Android. The idea comes f
 ## What it will be
 
 - **An agent layer, not a new phone OS.** OpenUse adds software to an Android phone that already works. It needs no root, no custom ROM and no unlocked bootloader.
-- **Outside the Play Store.** Google Play's accessibility rules restrict autonomous use of accessibility services, so OpenUse plans to ship as an APK installed over ADB, not through Play.
+- **Outside the Play Store.** Google Play's 2026 accessibility policy bans autonomous actions, so OpenUse plans to ship as an APK installed over ADB, not through Play.
 - **Owner rules before agent actions.** Looking at the screen, reading notifications and moving around are always allowed. Actions inside an app are allowed only for the apps the owner lists. Paying, sending, deleting, calling and logging in always ask first, by notification.
 - **Every action logged.** Each call an agent makes goes through one gate, and the gate writes it to a log the owner can read.
 - **Tested on an Android emulator first.** The first checks run on an emulator, not a personal phone.
@@ -24,14 +24,14 @@ Shizuku is the planned shell bridge. Whether Google will keep loopback ADB open 
 
 ### Build 2: Agents drive it
 
-A Model Context Protocol (MCP) server runs on the phone and listens on localhost. The Mac reaches it through an ADB tunnel, so the server is not exposed to the network. Its tools are planned as:
+A Model Context Protocol (MCP) server listens on localhost on the phone. The Mac reaches it through an ADB tunnel, so the server is not exposed to the network. Its tools are planned as:
 
 - `observe_screen`, `screenshot`
 - `tap`, `type`, `swipe`, `back`, `home`
 - `open_app`, `list_apps`
 - `read_notifications`
 
-Every call passes through the owner-rule gate described above. URL schemes outside an allow list are refused. Build 2 will get a careful, line-by-line review before it is merged.
+Every call passes through the owner-rule gate described above. URL schemes outside an allow list are refused. Build 2 will get a careful review before it is merged.
 
 The check for Build 2 is five scripted tasks, run by Claude Code on a Mac against the emulator.
 
@@ -49,7 +49,7 @@ The check for Build 2 is five scripted tasks, run by Claude Code on a Mac agains
 
 ## Open questions
 
-- Whether third-party apps can call Android AppFunctions, or only Google's own apps can.
+- Whether third-party apps can call Android AppFunctions.
 - Whether Google will restrict loopback ADB, which Shizuku depends on.
 - Which license the code will use. None has been chosen yet, so until one is added, the code is not licensed for reuse.
 
