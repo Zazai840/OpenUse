@@ -2,7 +2,7 @@
 
 OpenUse is a planned open-source agent layer for stock Android. The idea comes from Omarchy, a setup script that turns a fresh Arch Linux install into a finished desktop. OpenUse aims to do the same for a phone: leave the phone's own software in place, and add a layer that lets an agent do things on it, under rules the owner writes.
 
-**Status: nothing is built yet.** This repository holds the plan and the research behind it. There is no app, no script and no release. Everything below describes what the project is going to be. Where a point is unverified, this README says so.
+**Status: build 1 (Phone joins) exists; build 2 and everything after it do not.** There is no release yet. Build 1 has been run only on an Android 14 emulator (arm64), not on a real phone. Everything below that is not build 1 describes what the project is going to be. Where a point is unverified, this README says so.
 
 ## What it will be
 
@@ -16,11 +16,22 @@ OpenUse is a planned open-source agent layer for stock Android. The idea comes f
 
 OpenUse is planned in three builds. Each one is a separate piece that can be used and reviewed on its own.
 
-### Build 1: Phone joins
+### Build 1: Phone joins (built, emulator only)
 
-One command from a Mac, run over ADB, installs the OpenUse app and [Shizuku](https://shizuku.rikka.app/), grants the accessibility and notification permissions, and starts the bridge. A doctor command, run from the script and from inside the app, will show each grant as green or red.
+`./setup.sh` runs from a Mac over ADB. It installs the OpenUse app and [Shizuku](https://shizuku.rikka.app/) (a pinned, checksum-verified release), grants the accessibility and notification permissions, grants OpenUse access to Shizuku, and starts the Shizuku bridge. It then runs the doctor, which lists each grant as ok or FAIL and exits non-zero if any fails. The app shows the same report on screen.
 
-Shizuku is the planned shell bridge. Whether Google will keep loopback ADB open for it is not known yet.
+```sh
+brew install android-platform-tools      # plus JDK 17 to build the app
+./setup.sh pair HOST:PORT CODE           # once, for a phone using wireless debugging
+./setup.sh --connect HOST:PORT           # or --serial ID; an emulator needs neither
+./setup.sh doctor                        # check again at any time
+```
+
+What is verified: on a fresh Android 14 emulator, the doctor shows six FAIL lines before setup and all green after it, and the app's own report is green too. The setup is safe to re-run.
+
+What is not verified: a real phone, wireless debugging, and Android 13. The accessibility and notification grants are written with ADB shell commands, which may behave differently on phone makers' Android versions. Shizuku stops when the phone reboots, so run `./setup.sh` again after a reboot. Force-stopping the OpenUse app also switches its accessibility service off; the doctor shows that.
+
+The accessibility service and notification listener are empty shells in build 1. They do nothing until build 2 gives agents tools.
 
 ### Build 2: Agents drive it
 
@@ -115,7 +126,7 @@ Whether any UK bank keeps working with the accessibility service on is unknown a
 ## Open questions
 
 - Whether third-party apps can call Android AppFunctions.
-- Whether Google will restrict loopback ADB, which Shizuku depends on.
+- Whether Google will restrict loopback ADB, which Shizuku depends on. On the emulator, the Shizuku bridge starts over ADB today.
 - Which license the code will use. None has been chosen yet, so until one is added, the code is not licensed for reuse.
 
 ## Why this, and why now
