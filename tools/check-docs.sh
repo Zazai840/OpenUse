@@ -16,10 +16,12 @@ size_at_most() { # file limit
 for d in . $(find wiki tools -type d); do
   [ -f "$d/AGENTS.md" ] || fail "$d has no AGENTS.md"
 done
+# Top-level folders come from git's index, so ignored build output and caches (build/, .gradle/) are not required to have one.
+tracked=$(git ls-files) || { fail "$root is not a git work tree"; tracked=; }
+for d in $(printf '%s\n' "$tracked" | sed -n 's|^\([^/]*\)/.*|\1|p' | sort -u); do
+  [ "$d" = .github ] || [ -f "$d/AGENTS.md" ] || fail "top-level folder $d has no AGENTS.md"
+done
 for d in $(find . -name .git -prune -o -type d -print); do
-  case "$d" in ./.github*) continue ;; esac
-  [ "$d" = . ] || [ "$(dirname "$d")" != . ] || [ -f "$d/AGENTS.md" ] ||
-    echo "WARN: top-level folder $d has no AGENTS.md"
   [ -f "$d/AGENTS.md" ] || continue
   [ "$(cat "$d/CLAUDE.md" 2>/dev/null)" = "@AGENTS.md" ] || fail "$d/CLAUDE.md must contain only @AGENTS.md"
   if [ "$d" = . ]; then size_at_most ./AGENTS.md 7000; else size_at_most "$d/AGENTS.md" 3000; fi
