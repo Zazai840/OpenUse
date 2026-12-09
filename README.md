@@ -1,12 +1,12 @@
 # OpenUse
 
-OpenUse is a planned open-source agent layer for stock Android. The idea comes from Omarchy, which turns a fresh Arch Linux install into a finished desktop that an owner can script and direct. OpenUse aims to do the same for a phone: leave the phone's own software in place, and add a layer that lets an agent do things on it, under rules the owner writes.
+OpenUse is a planned open-source agent layer for stock Android. The idea comes from Omarchy, a setup script that turns a fresh Arch Linux install into a finished desktop. OpenUse aims to do the same for a phone: leave the phone's own software in place, and add a layer that lets an agent do things on it, under rules the owner writes.
 
 **Status: nothing is built yet.** This repository holds the plan and the research behind it. There is no app, no script and no release. Everything below describes what the project is going to be. Where a point is unverified, this README says so.
 
 ## What it will be
 
-- **An agent layer, not a new phone OS.** OpenUse adds software to an Android phone that already works. It needs no root, no custom ROM and no unlocked bootloader.
+- **An agent layer, not a new phone OS.** OpenUse adds software to an Android phone that already works. It needs no root and no custom ROM.
 - **Outside the Play Store.** Google Play's 2026 accessibility policy bans autonomous actions, so OpenUse plans to ship as an APK installed over ADB, not through Play.
 - **Owner rules before agent actions.** Looking at the screen, reading notifications and moving around are always allowed. Actions inside an app are allowed only for the apps the owner lists. Paying, sending, deleting, calling and logging in always ask first, by notification.
 - **Every action logged.** Each call an agent makes goes through one gate, and the gate writes it to a log the owner can read.
@@ -24,7 +24,7 @@ Shizuku is the planned shell bridge. Whether Google will keep loopback ADB open 
 
 ### Build 2: Agents drive it
 
-A Model Context Protocol (MCP) server listens on localhost on the phone. The Mac reaches it through an ADB tunnel, so the server is not exposed to the network. Its tools are planned as:
+A Model Context Protocol (MCP) server listens on localhost on the phone. The Mac reaches it through an ADB tunnel. Its tools are planned as:
 
 - `observe_screen`, `screenshot`
 - `tap`, `type`, `swipe`, `back`, `home`
@@ -55,4 +55,4 @@ The check for Build 2 is five scripted tasks, run by Claude Code on a Mac agains
 
 ## Why this, and why now
 
-Phone makers and AI companies have shipped agent features that work only inside a few curated apps. Some third-party phone agents were blocked by large apps such as payment and messaging apps. A layer that runs on stock Android, keeps the owner's rules in front of every action, and can be checked on an emulator is one way to test whether an owner-controlled agent on a phone is practical. That is a hypothesis, not a result.
+Phone makers and AI companies have shipped agent features that work only inside a few curated apps. Within days of launch, large Chinese apps including WeChat and Alipay blocked Doubao's phone agent from their screens. A layer that runs on stock Android, keeps the owner's rules in front of every action, and can be checked on an emulator is one way to test whether an owner-controlled agent on a phone is practical. That is a hypothesis, not a result.
