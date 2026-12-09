@@ -4,13 +4,13 @@ Background knowledge for OpenUse: how the systems it runs on work, with sources.
 
 ## Reading it without filling your context
 
-- Start at `index.md`. It lists every page with one line. Open only the pages your task needs.
+- Start at `index.md`. It lists every page with one short line saying when to open it. Open only the pages your task needs.
 - Pages link to each other instead of repeating facts. Follow a link only when you need that fact.
 
 ## Page rules
 
 - One topic per page, in a topic folder such as `os/`. That folder's `AGENTS.md` sets its sourcing rules.
-- Lines 1-5: `# Title`, blank, one-sentence summary (the same sentence is in the index), blank, `Researched: <year-month>. Applies to: <versions>.`
+- Lines 1-5: `# Title`, blank, one-sentence summary, blank, `Researched: <year-month>. Applies to: <versions>.`
 - Ends with `## Sources`: a numbered list of links. Body claims cite them as `[1]`.
 - A claim not confirmed in a source starts with `**Unverified:**`.
 - One home per fact: if another page owns it, link there.

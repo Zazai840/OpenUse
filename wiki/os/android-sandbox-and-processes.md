@@ -33,7 +33,7 @@ A thread started from a `BroadcastReceiver` is not protected once `onReceive()` 
 
 ## Low memory killer
 
-The in-kernel LMK driver is removed upstream as of kernel 4.12; the userspace `lmkd` daemon kills the least essential processes under memory pressure [4]. From Android 10 `lmkd` can use kernel pressure stall information (PSI), which measures time tasks are delayed by memory shortages, instead of `vmpressure` signals; PSI is the default [4]. Kill eligibility is expressed with `oom_adj` scores, for example processes at score 800 or above (cached or nonessential services) at medium pressure, any process at critical [4]. Android 11 added a strategy that accounts for thrashing [4].
+Under memory pressure the userspace `lmkd` daemon kills processes in the reverse of the importance order above; how it decides is on [Memory](memory.md#androids-low-memory-killer).
 
 ## Power-based limits
 
