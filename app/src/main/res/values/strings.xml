@@ -1,0 +1,3 @@
+<resources>
+    <string name="accessibility_description">Lets the OpenUse agent layer read the screen and act on it for the owner. It does nothing until an agent connects.</string>
+</resources>
