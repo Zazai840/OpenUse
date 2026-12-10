@@ -88,8 +88,13 @@ object Gate {
     private val BEFORE = Regex("""$MARK\s?([\d.,\u00a0 ]*\d)""")
     private val AFTER = Regex("""([\d][\d.,\u00a0 ]*)\s?$MARK""")
     private val CLEAN = Regex("""(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?""")
-    private val EDITABLE_LINE = Regex("""\] .*\beditable\b""")
-    private val HEADING_LINE = Regex("""\] .*\bheading\b""")
+    private val FLAGS = Regex("""\[-?\d+,-?\d+,-?\d+,-?\d+\]((?: [a-z]+)*)$""")
+
+    /** observe() prints labels raw, so a line break in one would forge a line; the dump runs every label through this. */
+    fun oneLine(s: String): String = s.replace(Regex("""[\r\n\u0085\u2028\u2029]"""), " ")
+
+    // The flags are the words after the line's last bounds: a label can say "] heading" but cannot come after the real bounds.
+    private fun flags(line: String): List<String> = FLAGS.find(line)?.groupValues?.get(1)?.trim()?.split(' ').orEmpty()
 
     /** What observe() prints when it stopped at its node limit; a cut-short screen cannot vouch for a cap. */
     const val TRUNCATED = "[screen cut short]"
@@ -119,8 +124,8 @@ object Gate {
      */
     internal fun standing(kind: Sensitive, screen: String?, pkg: String, rules: Rules): String? {
         if (screen == null || TRUNCATED in screen || (kind != Sensitive.SEND && kind != Sensitive.PAY)) return null
-        val lines = windowText(screen, pkg).lines().filterNot { EDITABLE_LINE.containsMatchIn(it) }
-        val shown = if (kind == Sensitive.SEND) lines.filter { it.startsWith("window ") || HEADING_LINE.containsMatchIn(it) } else lines
+        val lines = windowText(screen, pkg).lines().filterNot { "editable" in flags(it) }
+        val shown = if (kind == Sensitive.SEND) lines.filter { it.startsWith("window ") || "heading" in flags(it) } else lines
         val text = shown.joinToString("\n") { if (it.startsWith("window ")) it.removePrefix("window $pkg") else it }
         val amounts = amounts(screen)
         return rules.standing.firstOrNull { r ->

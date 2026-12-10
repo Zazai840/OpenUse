@@ -28,7 +28,7 @@ class AndroidPhone(private val svc: AgentAccessibilityService) : Phone {
         val out = StringBuilder()
         for (w in windows()) {
             val root = w.root ?: continue
-            out.append("window ${root.packageName} ${w.title ?: ""}\n")
+            out.append("window ${root.packageName} ${Gate.oneLine(w.title?.toString() ?: "")}\n")
             val count = intArrayOf(0)
             dump(root, 1, out, count)
             if (count[0] >= MAX_NODES) out.append(Gate.TRUNCATED).append('\n')
@@ -45,7 +45,7 @@ class AndroidPhone(private val svc: AgentAccessibilityService) : Phone {
         val shown = label.isNotEmpty() || flags.isNotEmpty()
         if (shown) {
             count[0]++
-            out.append("  ".repeat(depth)).append(n.className?.toString()?.substringAfterLast('.')).append(" \"").append(label.take(120)).append("\" [")
+            out.append("  ".repeat(depth)).append(Gate.oneLine(n.className?.toString()?.substringAfterLast('.').orEmpty())).append(" \"").append(Gate.oneLine(label.take(120))).append("\" [")
                 .append("${r.left},${r.top},${r.right},${r.bottom}]").append(flags.joinToString("") { " $it" }).append('\n')
         }
         for (i in 0 until n.childCount) n.getChild(i)?.let { dump(it, if (shown) depth + 1 else depth, out, count) }
