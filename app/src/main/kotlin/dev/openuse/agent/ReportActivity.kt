@@ -20,7 +20,7 @@ class ReportActivity : Activity() {
     override fun onResume() {
         super.onResume()
         list.removeAllViews()
-        list.addView(TextView(this).apply { text = "OpenUse doctor"; textSize = 24f })
+        list.addView(TextView(this).apply { text = "OpenUse doctor"; textSize = 24f; setTextColor(primaryColor()) })
         for (check in Doctor.run(this)) list.addView(TextView(this).apply {
             text = (if (check.ok) "✓  " else "✗  ") + check.name; textSize = 18f; setPadding(0, 24, 0, 0)
             setTextColor(if (check.ok) okColor() else errorColor())
