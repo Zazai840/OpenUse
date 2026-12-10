@@ -14,7 +14,6 @@ interface Phone {
     fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, ms: Long): Boolean
     // expectedCurrent is the field text the gate judged; the write must refuse if the field no longer holds it.
     fun type(text: String, expectedCurrent: String): Boolean
-    fun dismissShade()
     fun back(): Boolean
     fun home(): Boolean
     fun openApp(pkg: String, url: String?): Boolean
@@ -24,8 +23,6 @@ interface Phone {
 
 class Screenshot(val jpeg: ByteArray, val width: Int, val height: Int)
 
-fun interface Approver { fun ask(summary: String, timeoutSeconds: Long): Boolean }
-
 fun interface AuditLog { fun append(line: String) }
 
 /** A tool result: text lines plus an optional image. */
@@ -34,7 +31,7 @@ class ToolResult(val text: String, val isError: Boolean = false, val image: Scre
 class Tools(
     private val phone: Phone,
     private val rules: () -> Rules,
-    private val approver: Approver,
+    private val inbox: Inbox,
     private val log: AuditLog,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
@@ -49,7 +46,7 @@ class Tools(
         })
         tool("observe_screen", "Describe the visible screen as text: every element with its label and bounds [left,top,right,bottom] in pixels.")
         tool("screenshot", "Take a screenshot (JPEG, full resolution; tap coordinates match its pixels).")
-        tool("tap", "Tap a point in screen pixels. Asks the owner first for pay, send, delete, call or log-in buttons.", "x" to "integer", "y" to "integer")
+        tool("tap", "Tap a point in screen pixels. Parks pay, send, delete, call and log-in buttons in the owner's inbox instead of pressing them; add preview (the draft or summary the owner should read) and expires_minutes (urgent: notifies at once, lapses after that long).", "x" to "integer", "y" to "integer", "preview?" to "string", "expires_minutes?" to "integer")
         tool("type", "Type text into the focused field (tap the field first).", "text" to "string")
         tool("swipe", "Swipe between two points in screen pixels.", "x1" to "integer", "y1" to "integer", "x2" to "integer", "y2" to "integer", "durationMs?" to "integer")
         tool("back", "Press Back.")
@@ -57,6 +54,8 @@ class Tools(
         tool("open_app", "Launch an app by package name, optionally opening a URL in it (only schemes on the owner's allow list).", "package" to "string", "url?" to "string")
         tool("list_apps", "List launchable apps as package and label.")
         tool("read_notifications", "Read the active notifications.")
+        tool("record_done", "Tell the owner about a reversible thing you already did (e.g. moved an appointment). It appears in their inbox with an Undo button.", "summary" to "string", "undo_hint?" to "string")
+        tool("check_approval", "Ask what the owner decided about a parked item: pending, approved, denied, edited (with their text), expired, or undo_requested.", "id" to "integer")
     }
 
     // One call at a time: an approval waits on the owner and the screen must not change under it.
@@ -76,53 +75,54 @@ class Tools(
     }
 
     private fun run(name: String, a: JSONObject, entry: JSONObject): ToolResult {
-        val req = when (name) {
+        val rules = rules()
+        val base = when (name) {
             "tap" -> GateRequest(name, phone.targetAt(a.getInt("x"), a.getInt("y")), phone.foreground())
             "swipe" -> GateRequest(name, phone.targetAt(a.getInt("x1"), a.getInt("y1")), phone.foreground())
             "type" -> GateRequest(name, phone.focusedField(), phone.foreground(), text = a.getString("text"))
             "open_app" -> GateRequest(name, url = a.optString("url").ifEmpty { null })
             else -> GateRequest(name, foreground = phone.foreground())
         }
+        val kind = Gate.classify(base.target)
+        val needsScreen = rules.standing.isNotEmpty() && (kind == Sensitive.SEND || kind == Sensitive.PAY)
+        val req = if (needsScreen) base.copy(screen = phone.observe()) else base
         entry.put("app", req.target?.pkg ?: req.foreground ?: "")
         req.target?.let(Gate::display)?.let { entry.put("label", it.take(80)) }
         // Typed text is never logged: it may be a password or a private message.
         req.text?.let { entry.put("text_len", it.length) }
         req.url?.let { entry.put("url", it.take(200)) }
 
-        val rules = rules()
+        var standingRule: String? = null
         when (val v = Gate.decide(req, rules)) {
             Verdict.Allow -> entry.put("decision", "allow")
             is Verdict.Refuse -> {
                 entry.put("decision", "refuse").put("detail", v.reason)
                 return ToolResult("refused: ${v.reason}", isError = true)
             }
+            is Verdict.Standing -> { entry.put("decision", "standing").put("rule", v.rule); standingRule = v.rule }
             is Verdict.Ask -> {
-                val what = "$name ${entry.optString("label").let { if (it.isEmpty()) "" else "\"$it\" " }}(${v.reason})"
                 entry.put("decision", "ask")
-                if (!approver.ask(what, rules.askTimeoutSeconds)) {
-                    entry.put("approval", "denied")
-                    return ToolResult("denied: the owner did not approve; nothing was done", isError = true)
-                }
-                entry.put("approval", "approved")
-                // The owner may have answered from the pulled-down shade, which would take the tap and hide the target.
-                phone.dismissShade()
-                // The screen may have changed while the owner decided; approval covers only what was asked.
-                if (name == "tap" || name == "swipe") {
-                    val x = if (name == "tap") a.getInt("x") else a.getInt("x1")
-                    val y = if (name == "tap") a.getInt("y") else a.getInt("y1")
-                    if (!settles { phone.targetAt(x, y) == req.target }) return ToolResult("refused: the screen changed while waiting; nothing was done", isError = true)
-                } else if (name == "type" && !settles { phone.focusedField() == req.target }) {
-                    return ToolResult("refused: the focused field changed while waiting; nothing was done", isError = true)
+                val key = Inbox.key(name, req.target, req.foreground, req.text, req.url)
+                // An approval releases one repeat of exactly this action; the live gate decision above still stands behind it.
+                if (inbox.consume(key)) {
+                    entry.put("approval", "approved")
+                } else {
+                    val item = inbox.park(key, kind?.name?.lowercase() ?: "app", entry.optString("app"), entry.optString("label", name), preview(name, req, a), a.optLong("expires_minutes").takeIf { it > 0 })
+                    entry.put("approval", "parked").put("item", item.id)
+                    return ToolResult("parked: item ${item.id} waits in the owner's inbox (${v.reason}); nothing was done. Poll check_approval with id ${item.id}; when it says approved, repeat this exact action once.")
                 }
             }
         }
-        return execute(name, a, req.target?.current.orEmpty())
+        val result = execute(name, a, req.target?.current.orEmpty())
+        if (standingRule != null && !result.isError) inbox.record(Status.STANDING, kind!!.name.lowercase(), entry.optString("app"), entry.optString("label", name), preview(name, req, a), rule = standingRule)
+        return result
     }
 
-    // The shade animates away asynchronously, so the first re-read can still see the system UI; only a persistent mismatch means the screen changed.
-    private fun settles(same: () -> Boolean): Boolean {
-        repeat(6) { if (same()) return true; Thread.sleep(300) }
-        return same()
+    // What the screen holds is trusted over what the agent says it holds; the agent's words are labelled as such.
+    private fun preview(name: String, req: GateRequest, a: JSONObject): String {
+        if (name == "type") return if (req.target?.isPassword == true) "(password field)" else req.text.orEmpty()
+        val field = phone.focusedField()?.takeIf { !it.isPassword && it.current.isNotBlank() }?.current
+        return field ?: a.optString("preview").takeIf { it.isNotEmpty() }?.let { "Agent says: $it" }.orEmpty()
     }
 
     private fun execute(name: String, a: JSONObject, expectedCurrent: String): ToolResult = when (name) {
@@ -134,6 +134,8 @@ class Tools(
         "back" -> done(phone.back(), "back")
         "home" -> done(phone.home(), "home")
         "open_app" -> done(phone.openApp(a.getString("package"), a.optString("url").ifEmpty { null }), "opened")
+        "record_done" -> inbox.record(Status.DONE, "done", "", "", a.getString("summary"), a.optString("undo_hint").ifEmpty { null }).let { ToolResult("recorded as item ${it.id}") }
+        "check_approval" -> ToolResult(inbox.describe(a.getInt("id")))
         "list_apps" -> ToolResult(phone.listApps().joinToString("\n") { "${it.first}  ${it.second}" })
         else -> ToolResult(phone.notifications().joinToString("\n").ifEmpty { "no notifications" })
     }

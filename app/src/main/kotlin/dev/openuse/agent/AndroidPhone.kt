@@ -123,10 +123,6 @@ class AndroidPhone(private val svc: AgentAccessibilityService) : Phone {
         return n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
 
-    override fun dismissShade() {
-        if (svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)) Thread.sleep(SHADE_ANIMATION_MS)
-    }
-
     override fun back() = svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
     override fun home() = svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
 
@@ -171,6 +167,5 @@ class AndroidPhone(private val svc: AgentAccessibilityService) : Phone {
             "${n.packageName} | ${e.getCharSequence("android.title") ?: ""} | ${e.getCharSequence("android.text") ?: ""}"
         }
 
-    private companion object { const val MAX_NODES = 400
-        const val SHADE_ANIMATION_MS = 400L }
+    private companion object { const val MAX_NODES = 400 }
 }

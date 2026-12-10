@@ -11,17 +11,23 @@ data class GateRequest(
     val foreground: String? = null,
     val text: String? = null,
     val url: String? = null,
+    /** observe() text, read only when a standing rule could apply. */
+    val screen: String? = null,
 )
 
 sealed interface Verdict {
     object Allow : Verdict
     data class Ask(val reason: String) : Verdict
+    /** Runs without asking because one of the owner's standing rules covers it exactly. */
+    data class Standing(val rule: String) : Verdict
     data class Refuse(val reason: String) : Verdict
 }
 
 /** Every tool call passes Gate.decide; nothing reaches the phone without its verdict. */
 object Gate {
     private val READ = setOf("observe_screen", "screenshot", "list_apps", "read_notifications")
+    // Bookkeeping with the owner's inbox; they never touch the phone.
+    private val INBOX = setOf("record_done", "check_approval")
     private val NAVIGATE = setOf("back", "home", "open_app")
     private val MIDDLE = setOf("tap", "type", "swipe")
 
@@ -59,20 +65,41 @@ object Gate {
 
     fun decide(req: GateRequest, rules: Rules): Verdict {
         val tool = req.tool
-        if (tool !in READ && tool !in NAVIGATE && tool !in MIDDLE) return Verdict.Refuse("unknown tool")
+        if (tool !in READ && tool !in INBOX && tool !in NAVIGATE && tool !in MIDDLE) return Verdict.Refuse("unknown tool")
 
         // type() appends to the field, so what must pass is the text the field would then hold.
         val urls = listOfNotNull(req.url, req.text?.let { (req.target?.current ?: "") + it }?.takeIf { looksLikeUrl(it) })
         for (u in urls) urlRefusal(u, rules)?.let { return Verdict.Refuse(it) }
 
-        if (tool in READ || tool in NAVIGATE) return Verdict.Allow
+        if (tool in READ || tool in INBOX || tool in NAVIGATE) return Verdict.Allow
 
         // Fail closed: a point with no window, or a window the service cannot read, is never "the foreground app".
         val pkg = req.target?.pkg ?: return Verdict.Refuse("no readable window at the target")
         if (pkg in PROTECTED_WINDOWS) return Verdict.Refuse("agents cannot act in $pkg")
 
-        classify(req.target)?.let { return Verdict.Ask("${it.name.lowercase()} action in $pkg") }
+        classify(req.target)?.let { kind ->
+            standing(kind, req.screen, rules)?.let { return Verdict.Standing(it) }
+            return Verdict.Ask("${kind.name.lowercase()} action in $pkg")
+        }
         return if (pkg in rules.allowedApps) Verdict.Allow else Verdict.Ask("$pkg is not on your allowed list")
+    }
+
+    private val AMOUNT = Regex("""(?:[£$€]|gbp|usd|eur)\s?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?""")
+    private val EDITABLE_LINE = Regex("""\] .*\beditable\b""")
+
+    /**
+     * The name of the owner's rule that covers this send or payment, or null. Only SEND and PAY can match.
+     * The recipient must appear on screen outside editable fields, because an agent could type any name itself.
+     * A payment needs at least one amount on screen and every amount, typed ones included, within the cap.
+     */
+    internal fun standing(kind: Sensitive, screen: String?, rules: Rules): String? {
+        if (screen == null || (kind != Sensitive.SEND && kind != Sensitive.PAY)) return null
+        val shown = screen.lines().filterNot { EDITABLE_LINE.containsMatchIn(it) }.joinToString("\n")
+        val amounts = AMOUNT.findAll(screen.lowercase()).map { (it.groupValues[1].replace(",", "") + it.groupValues[2]).toDouble() }.toList()
+        return rules.standing.firstOrNull { r ->
+            r.kind == kind && Regex("""\b${Regex.escape(r.who)}\b""", RegexOption.IGNORE_CASE).containsMatchIn(shown) &&
+                (kind == Sensitive.SEND || (amounts.isNotEmpty() && amounts.all { it <= r.cap!! }))
+        }?.let { "${kind.name.lowercase()} ${it.who}" }
     }
 
     private fun looksLikeUrl(s: String): Boolean = s.trim().let { SCHEME.containsMatchIn(it) && !it.contains(' ') || USSD.matches(it) }

@@ -11,13 +11,14 @@ class AgentAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         server?.stop()
-        val rulesFile = File(filesDir, "rules.json")
+        // The file is re-read per call, so a changed batch time is picked up by the next call.
         val tools = Tools(
             AndroidPhone(this),
-            { Rules.parse(rulesFile.takeIf { it.exists() }?.readText()) },
-            NotificationApprover(this),
+            { Rules.load(filesDir).also { Batches.ensure(this, it) } },
+            InboxHolder.get(this),
             FileAuditLog(File(filesDir, "audit.log")),
         )
+        Batches.ensure(this, Rules.load(filesDir))
         try {
             server = McpHttpServer(McpHandler(tools), loadToken(File(filesDir, "token"))).also { it.start() }
         } catch (e: Exception) {

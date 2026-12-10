@@ -85,4 +85,40 @@ class GatePropertyTest {
             assertFalse("$tool in $pkg gave $v", v is Verdict.Allow || v is Verdict.Ask)
         }
     }
+
+    // Source: approve-only plan question 2. Rule: a standing rule runs only a send to its named contact shown on screen
+    // outside editable fields, or a payment whose every on-screen amount, typed ones included, is within its cap.
+    // Expected verdicts come from the generated numbers and names, never from the gate.
+    @Test fun aStandingPaymentRunsOnlyWhenEveryAmountIsWithinTheCap() {
+        val rnd = Random(seed)
+        repeat(cases) {
+            val cap = rnd.nextInt(5, 200)
+            val pence = List(rnd.nextInt(0, 4)) { rnd.nextInt(100, 40_000) }
+            val withinCap = pence.isNotEmpty() && pence.all { it <= cap * 100 }
+            val named = rnd.nextBoolean()
+            val typed = rnd.nextBoolean()
+            val amounts = pence.map { p ->
+                val pounds = "%d.%02d".format(p / 100, p % 100)
+                listOf("£$pounds", "£ $pounds", "GBP $pounds", if (p >= 100_000) "£%,d.%02d".format(p / 100, p % 100) else "£$pounds").random(rnd)
+            }
+            val lines = amounts.map { a -> if (typed && rnd.nextBoolean()) "  EditText \"$a\" [0,0,1,1] editable" else "  TextView \"Total $a\" [0,0,1,1]" } +
+                (if (named) listOf("  TextView \"Pay Acme\" [0,0,1,1]") else listOf("  TextView \"Pay Someone Else\" [0,0,1,1]"))
+            val screen = "window com.shop.app\n" + lines.joinToString("\n")
+            val rules = Rules(allowedApps = apps.toSet(), standing = listOf(StandingRule(Sensitive.PAY, "Acme", cap.toDouble())))
+            val v = Gate.decide(GateRequest("tap", Target("com.shop.app", listOf("Pay now")), "com.shop.app", screen = screen), rules)
+            assertTrue("named=$named cap=$cap pence=$pence\n$screen\n=> $v", (v is Verdict.Standing) == (named && withinCap))
+        }
+    }
+
+    @Test fun callsDeletesAndLoginsAreNeverCoveredByAStandingRule() {
+        val rnd = Random(seed)
+        repeat(cases) {
+            val kind = listOf(Sensitive.CALL, Sensitive.DELETE, Sensitive.LOGIN).random(rnd)
+            val word = when (kind) { Sensitive.CALL -> "Call"; Sensitive.DELETE -> "Delete"; else -> "Log in" }
+            val rules = Rules(allowedApps = apps.toSet(), standing = Sensitive.values().map { StandingRule(it, "Sam", 1000.0) })
+            val screen = "window ${apps.random(rnd)}\n  TextView \"Sam £1.00\" [0,0,1,1]"
+            val v = Gate.decide(GateRequest("tap", Target(apps.random(rnd), listOf(word)), apps[0], screen = screen), rules)
+            assertTrue("$kind gave $v", v is Verdict.Ask)
+        }
+    }
 }

@@ -2,7 +2,7 @@
 
 OpenUse is a planned open-source agent layer for stock Android. The idea comes from Omarchy, a setup script that turns a fresh Arch Linux install into a finished desktop. OpenUse aims to do the same for a phone: leave the phone's own software in place, and add a layer that lets an agent do things on it, under rules the owner writes.
 
-**Status: builds 1 (Phone joins) and 2 (Agents drive it) exist; everything after them does not.** There is no release yet. Both have been run only on an Android 14 emulator (arm64), not on a real phone. Everything below that is not build 1 or 2 describes what the project is going to be. Where a point is unverified, this README says so.
+**Status: builds 1 (Phone joins), 2 (Agents drive it) and 3 (Approval inbox) exist; everything after them does not.** There is no release yet. Both have been run only on an Android 14 emulator (arm64), not on a real phone. Everything below that is not build 1 or 2 describes what the project is going to be. Where a point is unverified, this README says so.
 
 ## What it will be
 
@@ -47,18 +47,34 @@ claude --mcp-config .cache/mcp.json
 ./setup.sh log                 # one JSON line per call
 ```
 
-`rules.json` holds `allowedApps` (packages where an agent may tap, type and swipe without asking), `allowedUrlSchemes` (default `["https"]`) and `askTimeoutSeconds` (default 60). A missing or broken file gives the strictest defaults.
+`rules.json` holds `allowedApps` (packages where an agent may tap, type and swipe without asking), `allowedUrlSchemes` (default `["https"]`), `batchTimes` and `standing` (both described under Build 3). A missing or broken file gives the strictest defaults.
 
 Every call goes through one gate:
 
 - Looking, reading and navigating are always allowed.
-- Tap, type and swipe are allowed in a listed app and ask by notification in any other.
-- A tap on a button whose label or id reads as pay, send, delete, call or log in, and typing into a password field, ask in every app. The notification has Approve and Deny. No answer before the timeout counts as Deny, and Deny does nothing. If the screen under the tap changed while the owner decided, the tap is dropped.
+- Tap, type and swipe are allowed in a listed app and ask in any other.
+- A tap on a button whose label or id reads as pay, send, delete, call or log in, and typing into a password field, ask in every app. Asking parks the action in the owner's inbox (Build 3); nothing is done until they approve.
 - URL schemes outside the allow list, and dial-code strings like `*#06#`, are refused, whether given to `open_app` or typed.
 - Agents cannot tap, type or swipe in the system UI or in OpenUse itself, so they cannot answer their own approval.
 - Every call is logged with its tool, app, label, decision and outcome. Typed text is logged only as its length.
 
 Limits: sensitive buttons are found by their words, so a button with an unlabelled icon looks ordinary; list only apps you trust. The token is read over `run-as`, so this build works only for a debug APK. Not verified: a real phone, Android 13, and apps that block accessibility.
+
+### Build 3: Approval inbox (built, emulator only)
+
+An action the gate asks about no longer waits for a notification answer. The tool call returns `parked: item N` at once and nothing happens. The OpenUse app's home screen now opens on the inbox: each waiting item shows what it is and a preview (the text in the focused field, or the agent's own words, marked as such). The owner taps:
+
+- **Approve:** the agent polls `check_approval`, sees `approved` and repeats the same action once. The approval is single-use, covers only that action in that app, and lapses after 10 minutes.
+- **Edit:** nothing runs; the agent gets the owner's text back from `check_approval` and has to park again.
+- **Deny:** nothing runs. A repeat of the action parks a new item.
+
+Two more tools: `record_done` shows the owner a reversible thing the agent already did, with an Undo button (Undo asks the agent, through `check_approval`, to reverse it), and the `expires_minutes` argument on a tap marks an item urgent.
+
+Items reach the owner in `batchTimes` (default `["08:00","18:00"]`, local time) as one "N items waiting" notification, using an inexact one-minute alarm window; nothing else notifies, so items parked between batches wait. An urgent item notifies at once and lapses unanswered after its time. The inbox is also the way to read waiting items at any time.
+
+`standing` holds narrow rules, such as `{"kind":"send","who":"Sam"}` or `{"kind":"pay","who":"Acme","cap":20}`. A send runs unasked only if the named contact appears on screen outside editable fields. A payment needs the payee on screen and every amount on screen, including typed ones, at or under the cap (pounds, dollars or euros). Calls, deletes and log-ins cannot have a rule, and a rule that cannot be read is dropped. Sends made under a rule show in the inbox's recent list.
+
+Every park, approval, edit, denial, undo, expiry and standing-rule send is a `decision` line in the same log (`./setup.sh log`), without the draft text. Limits: an agent's preview of a checkout is its own claim, which is why it is labelled; a name in a chat's earlier messages can satisfy a send rule; a phone restart does not re-arm the batch alarm until the accessibility service reconnects.
 
 ### Later
 
@@ -85,7 +101,7 @@ Owners may set narrow standing rules, such as a named contact or payee under a s
 
 ### Approval inbox and batching
 
-Ask-first actions are planned to park in one approval inbox in the OpenUse app, each with a preview. Items reach the owner in two set batches a day (defaults: 08:00 and 18:00, changeable), plus an urgent lane for things that expire soon, such as a delivery slot or a call. The inbox would sit at the top of the home screen, with the intent bar under it and apps one swipe away. The target is about four touches a day. That is a design goal, not a measurement.
+Ask-first actions park in one approval inbox in the OpenUse app, each with a preview (Build 3 above). Items reach the owner in two set batches a day (defaults: 08:00 and 18:00, changeable), plus an urgent lane for things that expire soon, such as a delivery slot or a call. The inbox sits at the top of the home screen; the intent bar under it and apps one swipe away are planned. The target is about four touches a day. That is a design goal, not a measurement.
 
 For bank apps, the agent prepares the payment (the bill, amount and payee) and the owner pays in the bank's own app. Some banks restrict their apps when an accessibility service is on ([FAB](https://www.bankfab.com/en-ae/personal/help-and-support/fraud-and-security/android-unsafe-apps)), so OpenUse plans to stay out of banking apps.
 
@@ -123,7 +139,7 @@ Approach: use on-device Android APIs first (calendar, contacts, alarms, media, H
 
 1. This roadmap.
 2. Builds 1 and 2, as described above.
-3. The approval inbox, after Build 2 is approved, with a careful review.
+3. The approval inbox (Build 3, built).
 4. Agent on the phone (model and summon method, still undecided), then the home screen above.
 5. Task pack 1: messages, email, calendar and alarms, end to end through the inbox.
 6. Later packs: money and shopping, travel and health, then documents, home and work.
