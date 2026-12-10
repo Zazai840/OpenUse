@@ -63,6 +63,7 @@ doctor() {
   ok=1; ! installed $APP || ok=0; check "OpenUse app installed" $ok
   ok=1; ! lists "$(sh_ settings get secure enabled_accessibility_services)" AgentAccessibilityService || ok=0; check "Accessibility service enabled" $ok
   ok=1; ! lists "$(sh_ settings get secure enabled_notification_listeners)" AgentNotificationListener || ok=0; check "Notification access granted" $ok
+  ok=1; ! sh_ dumpsys package $APP | grep -q 'android.permission.POST_NOTIFICATIONS: granted=true' || ok=0; check "Notifications allowed" $ok
   ok=1; ! installed $SHIZUKU || ok=0; check "Shizuku installed" $ok
   ok=1; ! sh_ pidof shizuku_server >/dev/null || ok=0; check "Shizuku bridge running" $ok
   ok=1; ! sh_ dumpsys package $APP | grep -q 'moe.shizuku.manager.permission.API_V23: granted=true' || ok=0; check "Shizuku permission granted to OpenUse" $ok
@@ -117,6 +118,7 @@ a shell settings put secure enabled_accessibility_services "$APP/$APP.AgentAcces
 a shell settings put secure accessibility_enabled 1
 a shell cmd notification allow_listener "$APP/$APP.AgentNotificationListener"
 a shell pm grant $APP moe.shizuku.manager.permission.API_V23
+a shell pm grant $APP android.permission.POST_NOTIFICATIONS
 
 echo "Starting the Shizuku bridge"
 # Shizuku's own start.sh only appears after its manager UI is used, so run the starter it ships.

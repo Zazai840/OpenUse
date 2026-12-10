@@ -114,8 +114,42 @@ class GateTest {
     @Test fun rulesFileParsingFailsClosed() {
         assertEquals(Rules(), Rules.parse(null))
         assertEquals(Rules(), Rules.parse("{not json"))
-        val r = Rules.parse("""{"allowedApps":["a.b"],"allowedUrlSchemes":["HTTPS","mailto"],"askTimeoutSeconds":20}""")
-        assertEquals(Rules(setOf("a.b"), setOf("https", "mailto"), 20), r)
-        assertEquals(5, Rules.parse("""{"askTimeoutSeconds":0}""").askTimeoutSeconds)
+        val r = Rules.parse("""{"allowedApps":["a.b"],"allowedUrlSchemes":["HTTPS","mailto"],"batchTimes":["07:30","25:00","18:00"]}""")
+        assertEquals(Rules(setOf("a.b"), setOf("https", "mailto"), listOf("07:30", "18:00")), r)
+        assertEquals(listOf("08:00", "18:00"), Rules.parse("{}").batchTimes)
+    }
+
+    // Source: approve-only plan question 2: a pay rule needs a payee and a cap, and only send and pay can have rules.
+    @Test fun standingRulesAreNarrowOrDropped() {
+        val r = Rules.parse("""{"standing":[
+            {"kind":"send","who":"Sam"},{"kind":"pay","who":"Acme","cap":20},{"kind":"pay","who":"Acme"},
+            {"kind":"pay","who":"Acme","cap":-5},{"kind":"send","who":" "},{"kind":"call","who":"Sam"},{"kind":"delete","who":"Sam"}]}""")
+        assertEquals(listOf(StandingRule(Sensitive.SEND, "Sam"), StandingRule(Sensitive.PAY, "Acme", 20.0)), r.standing)
+    }
+
+    @Test fun inboxBookkeepingToolsNeverTouchThePhoneAndAreAlwaysAllowed() {
+        for (t in listOf("record_done", "check_approval")) assertEquals(Verdict.Allow, Gate.decide(GateRequest(t), Rules()))
+    }
+
+    // Source: approve-only plan question 2 ("under a cap"): an amount the reader cannot plainly parse must never pass a cap.
+    @Test fun anUnreadableOrCutShortScreenNeverCoversAPayment() {
+        val rules = Rules(allowedApps = setOf(messages), standing = listOf(StandingRule(Sensitive.PAY, "Acme", 20.0)))
+        fun verdict(body: String) = Gate.decide(tap(messages, "Pay now").copy(screen = "window $messages\n  TextView \"Acme $body\" [0,0,1,1]\n"), rules)
+        assertEquals(Verdict.Standing("pay Acme"), verdict("£5"))
+        assertEquals(Verdict.Standing("pay Acme"), verdict("15 GBP"))
+        assertTrue(verdict("GBP150.00 and £2") is Verdict.Ask)
+        assertTrue(verdict("150.00USD and £2") is Verdict.Ask)
+        for (bad in listOf("€1.234,56", "\$1 234", "50,00 €", "£5 and £1.234,56", "£1,23")) assertTrue(bad, verdict(bad) is Verdict.Ask)
+        assertTrue(Gate.decide(tap(messages, "Pay now").copy(screen = "window $messages\n  TextView \"Acme £5\" [0,0,1,1]\n${Gate.TRUNCATED}\n"), rules) is Verdict.Ask)
+    }
+
+    @Test fun aSendIsOnlyStandingWhenTheNamedContactIsOnScreen() {
+        val rules = Rules(allowedApps = setOf(messages), standing = listOf(StandingRule(Sensitive.SEND, "Sam")))
+        val send = tap(messages, "Send")
+        assertEquals(Verdict.Standing("send Sam"), Gate.decide(send.copy(screen = "window $messages\n  TextView \"Chat with Sam\" [0,0,1,1] heading\n"), rules))
+        assertEquals(Verdict.Standing("send Sam"), Gate.decide(send.copy(screen = "window $messages Sam\n"), rules))
+        assertTrue(Gate.decide(send.copy(screen = "window $messages Chat\n  TextView \"Sam: see you at 7\" [0,0,1,1]\n"), rules) is Verdict.Ask)
+        assertTrue(Gate.decide(send.copy(screen = "window $messages\n  TextView \"Chat with Samantha\" [0,0,1,1] heading\n"), rules) is Verdict.Ask)
+        assertTrue(Gate.decide(send, rules) is Verdict.Ask)
     }
 }

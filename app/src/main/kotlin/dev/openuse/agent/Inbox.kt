@@ -1,0 +1,173 @@
+package dev.openuse.agent
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+
+enum class Status { PENDING, APPROVED, DENIED, EDITED, EXPIRED, CONSUMED, DONE, UNDO_REQUESTED, STANDING }
+
+/**
+ * One thing an agent wants the owner to see. [key] fingerprints the action a parked item stands for,
+ * so an approval can only release that same action. [preview] is what the owner reads before deciding.
+ */
+data class Item(
+    val id: Int,
+    val key: String,
+    val kind: String,
+    val app: String,
+    val label: String,
+    val preview: String,
+    val createdAt: Long,
+    val status: Status,
+    val expiresAt: Long? = null,
+    val edited: String? = null,
+    val undoHint: String? = null,
+    val resolvedAt: Long? = null,
+)
+
+/**
+ * The owner's inbox, kept in a file so parked items survive the app being stopped.
+ * An approval is a single-use ticket: the agent repeats the action and [consume] lets that one repeat through.
+ * Every decision is appended to the audit log; draft text never is.
+ */
+class Inbox(
+    private val file: File,
+    private val log: AuditLog,
+    private val now: () -> Long = System::currentTimeMillis,
+    private val onUrgent: (Item) -> Unit = {},
+) {
+    @Volatile var onChange: (() -> Unit)? = null
+    private val items = load().toMutableList()
+
+    @Synchronized fun all(): List<Item> = sweep().let { items.toList() }
+    @Synchronized fun pending(): List<Item> = all().filter { it.status == Status.PENDING }
+
+    /** Parks the action unless the same one is already waiting. Returns the item the agent should poll. */
+    @Synchronized
+    fun park(key: String, kind: String, app: String, label: String, preview: String, expiresInMinutes: Long?): Item {
+        sweep()
+        items.firstOrNull { it.status == Status.PENDING && it.key == key }?.let { return it }
+        val t = now()
+        val item = Item(nextId(), key, kind, app, label, preview.take(MAX_PREVIEW), t, Status.PENDING, expiresInMinutes?.takeIf { it > 0 }?.let { t + it * 60_000 })
+        add(item, "park")
+        if (item.expiresAt != null) onUrgent(item)
+        return item
+    }
+
+    /** A reversible thing already done (DONE, owner may Undo) or sent under a standing rule (STANDING). */
+    @Synchronized
+    fun record(status: Status, kind: String, app: String, label: String, summary: String, undoHint: String? = null, rule: String? = null): Item {
+        sweep()
+        val item = Item(nextId(), "", kind, app, label, summary.take(MAX_PREVIEW), now(), status, undoHint = undoHint?.take(MAX_PREVIEW))
+        add(item, if (status == Status.STANDING) "standing" else "done", rule)
+        return item
+    }
+
+    @Synchronized fun approve(id: Int) = decide(id, Status.PENDING, Status.APPROVED, "approve")
+    @Synchronized fun deny(id: Int) = decide(id, Status.PENDING, Status.DENIED, "deny")
+    @Synchronized fun edit(id: Int, text: String) = decide(id, Status.PENDING, Status.EDITED, "edit") { it.copy(edited = text.take(MAX_PREVIEW)) }
+    @Synchronized fun undo(id: Int) = decide(id, Status.DONE, Status.UNDO_REQUESTED, "undo")
+
+    /** True once per approval: the repeat of an approved action runs, a second repeat parks again. */
+    @Synchronized
+    fun consume(key: String): Boolean {
+        sweep()
+        val i = items.indexOfFirst { it.status == Status.APPROVED && it.key == key }
+        if (i < 0) return false
+        items[i] = items[i].copy(status = Status.CONSUMED, resolvedAt = now())
+        save()
+        return true
+    }
+
+    @Synchronized
+    fun describe(id: Int): String {
+        val it = all().firstOrNull { it.id == id } ?: return "no item $id"
+        return when (it.status) {
+            Status.EDITED -> "edited: the owner changed it to: ${it.edited}. Nothing was sent; redo it with this text and park it again."
+            Status.UNDO_REQUESTED -> "undo_requested: the owner wants this reversed${it.undoHint?.let { h -> " ($h)" } ?: ""}."
+            Status.APPROVED -> "approved: repeat the exact same action once, now."
+            else -> it.status.name.lowercase()
+        }
+    }
+
+    private fun decide(id: Int, from: Status, to: Status, word: String, change: (Item) -> Item = { it }): Boolean {
+        sweep()
+        val i = items.indexOfFirst { it.id == id && it.status == from }
+        if (i < 0) return false
+        items[i] = change(items[i]).copy(status = to, resolvedAt = now())
+        logDecision(word, items[i])
+        save()
+        return true
+    }
+
+    // Unanswered urgent items and unused approvals lapse; a lapsed approval must never release an action later.
+    private fun sweep() {
+        val t = now()
+        var changed = false
+        for (i in items.indices) {
+            val it = items[i]
+            val lapsed = (it.status == Status.PENDING && it.expiresAt != null && it.expiresAt <= t) ||
+                (it.status == Status.APPROVED && (it.resolvedAt ?: 0) + APPROVAL_TTL_MS <= t)
+            if (lapsed) { items[i] = it.copy(status = Status.EXPIRED, resolvedAt = t); logDecision("expire", items[i]); changed = true }
+        }
+        if (changed) save()
+    }
+
+    private fun add(item: Item, word: String, rule: String? = null) {
+        items += item
+        if (items.size > MAX_ITEMS) items.indexOfFirst { it.status != Status.PENDING && it.status != Status.APPROVED }.takeIf { it >= 0 }?.let(items::removeAt)
+        logDecision(word, item, rule)
+        save()
+    }
+
+    private fun logDecision(word: String, it: Item, rule: String? = null) {
+        log.append(JSONObject().put("ts", now()).put("event", "decision").put("decision", word).put("item", it.id)
+            .put("kind", it.kind).put("app", it.app).also { e -> rule?.let { r -> e.put("rule", r) } }.toString())
+    }
+
+    private fun nextId() = (items.maxOfOrNull { it.id } ?: 0) + 1
+
+    private fun save() {
+        val a = JSONArray()
+        for (i in items) a.put(JSONObject().put("id", i.id).put("key", i.key).put("kind", i.kind).put("app", i.app).put("label", i.label)
+            .put("preview", i.preview).put("createdAt", i.createdAt).put("status", i.status.name).put("expiresAt", i.expiresAt)
+            .put("edited", i.edited).put("undoHint", i.undoHint).put("resolvedAt", i.resolvedAt))
+        val tmp = File(file.path + ".tmp").also { it.writeText(a.toString()) }
+        check(tmp.renameTo(file)) { "could not save the inbox" }
+        onChange?.invoke()
+    }
+
+    // An unreadable file starts empty: a pending item lost is safe, because nothing runs without a fresh park and approval.
+    private fun load(): List<Item> = try {
+        val a = JSONArray(file.takeIf { it.exists() }?.readText() ?: "[]")
+        (0 until a.length()).map { a.getJSONObject(it).let { o ->
+            Item(o.getInt("id"), o.getString("key"), o.getString("kind"), o.getString("app"), o.getString("label"), o.getString("preview"),
+                o.getLong("createdAt"), Status.valueOf(o.getString("status")), o.optLong("expiresAt").takeIf { o.has("expiresAt") && !o.isNull("expiresAt") },
+                o.optString("edited").takeIf { !o.isNull("edited") && o.has("edited") }, o.optString("undoHint").takeIf { !o.isNull("undoHint") && o.has("undoHint") },
+                o.optLong("resolvedAt").takeIf { o.has("resolvedAt") && !o.isNull("resolvedAt") })
+        } }
+    } catch (_: Exception) { emptyList() }
+
+    companion object {
+        const val APPROVAL_TTL_MS = 10 * 60_000L
+        private const val MAX_PREVIEW = 1000
+        private const val MAX_ITEMS = 200
+
+        /** Identifies an action by what it would do and where, plus [context] (the draft and amounts the owner read); coordinates are left out because the screen may move. */
+        fun key(tool: String, target: Target?, foreground: String?, text: String?, url: String?, context: String = ""): String {
+            val raw = listOf(tool, target?.pkg ?: foreground.orEmpty(), target?.labels?.sorted()?.joinToString("|").orEmpty(), text.orEmpty(), url.orEmpty(), context).joinToString("\u0000")
+            return MessageDigest.getInstance("SHA-256").digest(raw.toByteArray()).joinToString("") { "%02x".format(it) }
+        }
+
+        /** Epoch millis of the first batch time strictly after [after]; null when no times are set. */
+        fun nextBatch(after: Long, times: List<String>, zone: ZoneId): Long? {
+            val day = Instant.ofEpochMilli(after).atZone(zone).toLocalDate()
+            return (0..1).flatMap { d -> times.map { day.plusDays(d.toLong()).atTime(LocalTime.parse(it)).atZone(zone).toInstant().toEpochMilli() } }
+                .filter { it > after }.minOrNull()
+        }
+    }
+}

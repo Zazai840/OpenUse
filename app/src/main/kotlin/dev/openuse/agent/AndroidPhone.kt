@@ -28,8 +28,10 @@ class AndroidPhone(private val svc: AgentAccessibilityService) : Phone {
         val out = StringBuilder()
         for (w in windows()) {
             val root = w.root ?: continue
-            out.append("window ${root.packageName} ${w.title ?: ""}\n")
-            dump(root, 1, out, intArrayOf(0))
+            out.append("window ${root.packageName} ${Gate.oneLine(w.title?.toString() ?: "")}\n")
+            val count = intArrayOf(0)
+            dump(root, 1, out, count)
+            if (count[0] >= MAX_NODES) out.append(Gate.TRUNCATED).append('\n')
         }
         return out.toString().ifEmpty { "no windows readable" }
     }
@@ -39,11 +41,11 @@ class AndroidPhone(private val svc: AgentAccessibilityService) : Phone {
         val text = if (n.isPassword) "•••" else n.text?.toString()
         val label = listOfNotNull(text, n.contentDescription?.toString()).joinToString(" / ")
         val r = Rect().also(n::getBoundsInScreen)
-        val flags = listOfNotNull("clickable".takeIf { n.isClickable }, "editable".takeIf { n.isEditable }, "focused".takeIf { n.isFocused }, "checked".takeIf { n.isChecked })
+        val flags = listOfNotNull("clickable".takeIf { n.isClickable }, "editable".takeIf { n.isEditable }, "focused".takeIf { n.isFocused }, "heading".takeIf { n.isHeading }, "checked".takeIf { n.isChecked })
         val shown = label.isNotEmpty() || flags.isNotEmpty()
         if (shown) {
             count[0]++
-            out.append("  ".repeat(depth)).append(n.className?.toString()?.substringAfterLast('.')).append(" \"").append(label.take(120)).append("\" [")
+            out.append("  ".repeat(depth)).append(Gate.oneLine(n.className?.toString()?.substringAfterLast('.').orEmpty())).append(" \"").append(Gate.oneLine(label.take(120))).append("\" [")
                 .append("${r.left},${r.top},${r.right},${r.bottom}]").append(flags.joinToString("") { " $it" }).append('\n')
         }
         for (i in 0 until n.childCount) n.getChild(i)?.let { dump(it, if (shown) depth + 1 else depth, out, count) }
@@ -123,10 +125,6 @@ class AndroidPhone(private val svc: AgentAccessibilityService) : Phone {
         return n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
 
-    override fun dismissShade() {
-        if (svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)) Thread.sleep(SHADE_ANIMATION_MS)
-    }
-
     override fun back() = svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
     override fun home() = svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
 
@@ -171,6 +169,5 @@ class AndroidPhone(private val svc: AgentAccessibilityService) : Phone {
             "${n.packageName} | ${e.getCharSequence("android.title") ?: ""} | ${e.getCharSequence("android.text") ?: ""}"
         }
 
-    private companion object { const val MAX_NODES = 400
-        const val SHADE_ANIMATION_MS = 400L }
+    private companion object { const val MAX_NODES = 400 }
 }
