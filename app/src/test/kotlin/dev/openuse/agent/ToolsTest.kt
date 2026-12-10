@@ -141,7 +141,7 @@ class ToolsTest {
     )
 
     @Test fun aStandingRuleLetsASendToTheNamedContactRunAndIsLogged() {
-        phone.screen = "window $messages Sam\n  TextView \"Sam\" [0,0,10,10]\n"
+        phone.screen = "window $messages Sam\n  TextView \"hello\" [0,0,10,10]\n"
         assertFalse(tools(standing).call("tap", args(tapSend)).isError)
         assertEquals(listOf("tap 900,2200"), phone.done)
         assertEquals(Status.STANDING, inbox.all().single().status)

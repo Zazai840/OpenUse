@@ -89,6 +89,7 @@ object Gate {
     private val AFTER = Regex("""([\d][\d.,\u00a0 ]*)\s?$MARK""")
     private val CLEAN = Regex("""(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?""")
     private val EDITABLE_LINE = Regex("""\] .*\beditable\b""")
+    private val HEADING_LINE = Regex("""\] .*\bheading\b""")
 
     /** What observe() prints when it stopped at its node limit; a cut-short screen cannot vouch for a cap. */
     const val TRUNCATED = "[screen cut short]"
@@ -112,15 +113,18 @@ object Gate {
 
     /**
      * The name of the owner's rule that covers this send or payment, or null. Only SEND and PAY can match.
-     * The recipient must appear in the target app's window outside editable fields, because an agent could type any name itself.
+     * A send needs the contact in the chat's heading: the window title or a heading element of the target app's window,
+     * never an earlier message, a list or a field the agent typed into. A payee may appear anywhere in that window outside editable fields.
      * A payment needs at least one amount on screen, every amount (typed ones included) plainly readable and within the cap.
      */
     internal fun standing(kind: Sensitive, screen: String?, pkg: String, rules: Rules): String? {
         if (screen == null || TRUNCATED in screen || (kind != Sensitive.SEND && kind != Sensitive.PAY)) return null
-        val shown = windowText(screen, pkg).lines().filterNot { EDITABLE_LINE.containsMatchIn(it) }.joinToString("\n")
+        val lines = windowText(screen, pkg).lines().filterNot { EDITABLE_LINE.containsMatchIn(it) }
+        val shown = if (kind == Sensitive.SEND) lines.filter { it.startsWith("window ") || HEADING_LINE.containsMatchIn(it) } else lines
+        val text = shown.joinToString("\n") { if (it.startsWith("window ")) it.removePrefix("window $pkg") else it }
         val amounts = amounts(screen)
         return rules.standing.firstOrNull { r ->
-            r.kind == kind && Regex("""\b${Regex.escape(r.who)}\b""", RegexOption.IGNORE_CASE).containsMatchIn(shown) &&
+            r.kind == kind && Regex("""\b${Regex.escape(r.who)}\b""", RegexOption.IGNORE_CASE).containsMatchIn(text) &&
                 (kind == Sensitive.SEND || (!amounts.isNullOrEmpty() && amounts.all { it <= r.cap!! }))
         }?.let { "${kind.name.lowercase()} ${it.who}" }
     }

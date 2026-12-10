@@ -146,8 +146,10 @@ class GateTest {
     @Test fun aSendIsOnlyStandingWhenTheNamedContactIsOnScreen() {
         val rules = Rules(allowedApps = setOf(messages), standing = listOf(StandingRule(Sensitive.SEND, "Sam")))
         val send = tap(messages, "Send")
-        assertEquals(Verdict.Standing("send Sam"), Gate.decide(send.copy(screen = "window $messages\n  TextView \"Chat with Sam\" [0,0,1,1]\n"), rules))
-        assertTrue(Gate.decide(send.copy(screen = "window $messages\n  TextView \"Chat with Samantha\" [0,0,1,1]\n"), rules) is Verdict.Ask)
+        assertEquals(Verdict.Standing("send Sam"), Gate.decide(send.copy(screen = "window $messages\n  TextView \"Chat with Sam\" [0,0,1,1] heading\n"), rules))
+        assertEquals(Verdict.Standing("send Sam"), Gate.decide(send.copy(screen = "window $messages Sam\n"), rules))
+        assertTrue(Gate.decide(send.copy(screen = "window $messages Chat\n  TextView \"Sam: see you at 7\" [0,0,1,1]\n"), rules) is Verdict.Ask)
+        assertTrue(Gate.decide(send.copy(screen = "window $messages\n  TextView \"Chat with Samantha\" [0,0,1,1] heading\n"), rules) is Verdict.Ask)
         assertTrue(Gate.decide(send, rules) is Verdict.Ask)
     }
 }

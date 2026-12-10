@@ -130,25 +130,28 @@ class GatePropertyTest {
         assertTrue("the generator never produced a payment that should run: $ran", ran > 100)
     }
 
-    // Rule: a standing send runs only when the contact's whole name is in the target app's window outside editable fields.
-    @Test fun aStandingSendRunsOnlyWhenTheContactIsShownInTheAppsOwnWindow() {
+    // Source: the owner's answer on card OPE2-16: a standing send looks for the contact only in the chat's heading or title.
+    // Rule: a standing send runs only when the contact's whole name is in the target app's window title or a heading element.
+    @Test fun aStandingSendRunsOnlyWhenTheContactIsInTheChatHeading() {
         val rnd = Random(seed)
         var ran = 0
         repeat(cases) {
-            val where = rnd.nextInt(5) // 0 header, 1 editable only, 2 other window only, 3 longer name only, 4 absent
+            val where = rnd.nextInt(7) // 0 title, 1 heading element, 2 editable only, 3 other window only, 4 longer name in heading, 5 absent, 6 body text only
             val pkg = apps.random(rnd)
             val other = (apps - pkg).random(rnd)
             val screen = when (where) {
-                0 -> "window $pkg Chat\n  TextView \"Chat with Sam\" [0,0,1,1]\nwindow $other\n  TextView \"x\" [0,0,1,1]"
-                1 -> "window $pkg Chat\n  EditText \"Hi Sam\" [0,0,1,1] editable"
-                2 -> "window $pkg Chat\n  TextView \"hello\" [0,0,1,1]\nwindow $other Keys\n  TextView \"Sam\" [0,0,1,1]"
-                3 -> "window $pkg Chat\n  TextView \"Samantha, Samsung\" [0,0,1,1]"
-                else -> "window $pkg Chat\n  TextView \"Bob\" [0,0,1,1]"
+                0 -> "window $pkg Sam\n  TextView \"hello\" [0,0,1,1]\nwindow $other\n  TextView \"x\" [0,0,1,1]"
+                1 -> "window $pkg Chat\n  TextView \"Chat with Sam\" [0,0,1,1] heading"
+                2 -> "window $pkg Chat\n  EditText \"Hi Sam\" [0,0,1,1] editable heading"
+                3 -> "window $pkg Chat\n  TextView \"hello\" [0,0,1,1]\nwindow $other Sam\n  TextView \"Sam\" [0,0,1,1] heading"
+                4 -> "window $pkg Samantha\n  TextView \"Samsung\" [0,0,1,1] heading"
+                5 -> "window $pkg Chat\n  TextView \"Bob\" [0,0,1,1] heading"
+                else -> "window $pkg Chat\n  TextView \"Sam: see you at 7\" [0,0,1,1]\n  TextView \"Group: Sam, Bob\" [0,0,1,1] clickable"
             }
             val rules = Rules(allowedApps = apps.toSet(), standing = listOf(StandingRule(Sensitive.SEND, "Sam")))
             val v = Gate.decide(GateRequest("tap", Target(pkg, listOf("Send")), pkg, screen = screen), rules)
-            assertTrue("where=$where\n$screen\n=> $v", (v is Verdict.Standing) == (where == 0))
-            if (where == 0) ran++
+            assertTrue("where=$where\n$screen\n=> $v", (v is Verdict.Standing) == (where <= 1))
+            if (where <= 1) ran++
         }
         assertTrue(ran > 100)
     }

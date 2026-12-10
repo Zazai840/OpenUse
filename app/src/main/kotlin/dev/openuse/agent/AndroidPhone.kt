@@ -41,7 +41,7 @@ class AndroidPhone(private val svc: AgentAccessibilityService) : Phone {
         val text = if (n.isPassword) "•••" else n.text?.toString()
         val label = listOfNotNull(text, n.contentDescription?.toString()).joinToString(" / ")
         val r = Rect().also(n::getBoundsInScreen)
-        val flags = listOfNotNull("clickable".takeIf { n.isClickable }, "editable".takeIf { n.isEditable }, "focused".takeIf { n.isFocused }, "checked".takeIf { n.isChecked })
+        val flags = listOfNotNull("clickable".takeIf { n.isClickable }, "editable".takeIf { n.isEditable }, "focused".takeIf { n.isFocused }, "heading".takeIf { n.isHeading }, "checked".takeIf { n.isChecked })
         val shown = label.isNotEmpty() || flags.isNotEmpty()
         if (shown) {
             count[0]++
