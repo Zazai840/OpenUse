@@ -118,11 +118,11 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
-    // Pressing Home while the drawer is open comes here, not to onCreate.
     override fun onDestroy() { speaker.destroy(); super.onDestroy() }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) = speaker.onPermission(grantResults)
 
+    // Pressing Home while the drawer is open comes here, not to onCreate.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         closeDrawer()
