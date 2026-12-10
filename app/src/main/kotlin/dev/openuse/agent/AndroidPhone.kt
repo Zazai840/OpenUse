@@ -163,14 +163,14 @@ class AndroidPhone(private val svc: AgentAccessibilityService) : Phone {
     // OpenUse's own approval notifications are hidden so an agent cannot read how to answer them.
     override fun notifications(): List<Note> = Replies.notes().filter { it.pkg != svc.packageName }
 
-    override fun reply(key: String, pkg: String, sender: String, text: String) = Replies.send(key, pkg, sender, text)
+    override fun reply(key: String, pkg: String, sender: String, shown: String, text: String) = Replies.send(key, pkg, sender, shown, text)
 
     override fun findContacts(name: String): List<String>? {
         if (svc.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return null
         val like = name.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         if (like.isEmpty()) return emptyList()
         val column = android.provider.ContactsContract.Contacts.DISPLAY_NAME
-        return svc.contentResolver.query(android.provider.ContactsContract.Contacts.CONTENT_URI, arrayOf(column), "$column LIKE ? ESCAPE '\\'", arrayOf("%$like%"), "$column LIMIT 10")
+        return svc.contentResolver.query(android.provider.ContactsContract.Contacts.CONTENT_URI, arrayOf(column), "$column LIKE ? ESCAPE '\\'", arrayOf("%$like%"), column)
             ?.use { c -> generateSequence { if (c.moveToNext()) c.getString(0) else null }.toList() }.orEmpty()
     }
 

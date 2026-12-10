@@ -20,13 +20,13 @@ interface Phone {
     fun listApps(): List<Pair<String, String>>
     fun notifications(): List<Note>
     /** Sends [text] into the reply box of the notification [key]; null when sent, else why not. */
-    fun reply(key: String, pkg: String, sender: String, text: String): String?
+    fun reply(key: String, pkg: String, sender: String, shown: String, text: String): String?
     /** Display names of contacts containing [name]; null when contacts access is not granted. */
     fun findContacts(name: String): List<String>?
 }
 
-/** One active notification as an agent sees it. [key] is Android's own id for it; [canReply] says it has a free-text reply box. */
-data class Note(val key: String, val pkg: String, val title: String, val text: String, val canReply: Boolean, val group: Boolean)
+/** One active notification as an agent sees it. [key] is Android's own id for it; [canReply] says it has a free-text reply box. [contact] is the saved contact the app says it is from, never the title, which a stranger can set. */
+data class Note(val key: String, val pkg: String, val title: String, val text: String, val canReply: Boolean, val group: Boolean, val contact: String? = null)
 
 class Screenshot(val jpeg: ByteArray, val width: Int, val height: Int)
 
@@ -64,7 +64,7 @@ class Tools(
         tool("reply_notification", "Reply to a notification through its own reply box (key from read_notifications). A send: it parks the draft in the owner's inbox and the phone sends it when they approve, even after you have finished, so do not wait or repeat it. A standing rule for that sender sends it at once.", "key" to "string", "text" to "string")
         tool("find_contact", "Find contacts by name (display names only, up to 10). Read-only; needs contacts access.", "name" to "string")
         tool("record_done", "Tell the owner about a reversible thing you already did (e.g. moved an appointment). It appears in their inbox with an Undo button.", "summary" to "string", "undo_hint?" to "string")
-        tool("check_approval", "Ask what the owner decided about a parked item: pending, approved, denied, edited (with their text), expired, or undo_requested.", "id" to "integer")
+        tool("check_approval", "Ask what the owner decided about a parked item: pending, approved, denied, edited (with their text), expired, undo_requested, ran (the phone did it for the owner) or failed (the phone could not).", "id" to "integer")
     }
 
     // One call at a time: the gate's read of the screen and the action it judged must not interleave with another call.
@@ -89,14 +89,14 @@ class Tools(
         val note = phone.notifications().firstOrNull { it.key == a.getString("key") } ?: return ToolResult("no such notification; read_notifications again", true)
         if (!note.canReply) return ToolResult("that notification has no reply box", true)
         entry.put("app", note.pkg).put("text_len", text.length)
-        val v = Gate.decide(GateRequest("reply_notification", Target(note.pkg, listOf(note.title)), text = text, group = note.group), rules)
+        val v = Gate.decide(GateRequest("reply_notification", Target(note.pkg, listOfNotNull(note.contact)), text = text, group = note.group), rules)
         val label = "Reply to ${note.title.take(60)}"
-        val action = StoredAction(note.key, note.pkg, note.title, text)
+        val action = StoredAction(note.key, note.pkg, note.title, text, note.text.take(Replies.SHOWN_MAX))
         return when (v) {
             is Verdict.Refuse -> { entry.put("decision", "refuse").put("detail", v.reason); ToolResult("refused: ${v.reason}", true) }
             is Verdict.Standing -> {
                 entry.put("decision", "standing").put("rule", v.rule)
-                val why = phone.reply(note.key, note.pkg, note.title, text)
+                val why = phone.reply(note.key, note.pkg, note.title, action.shown, text)
                 if (why != null) return ToolResult("not sent: $why", true)
                 inbox.record(Status.STANDING, "send", note.pkg, label, text, rule = v.rule)
                 ToolResult("sent under the owner's standing rule")

@@ -90,8 +90,9 @@ object Gate {
 
     /**
      * A reply goes into a notification's own reply box, so it is always a send. The target is the notification's package
-     * with its title (the sender the chat app posted) as the one label. A standing send rule applies only when that title
-     * is exactly the rule's name and the chat is not a group, never to words in the message or on screen.
+     * with the contact (if any) as its one label. A standing send rule applies only when that label,
+     * the saved contact the notification is from (never its title, which a stranger can set), is exactly the rule's name
+     * and the chat is not a group, never to words in the message or on screen.
      */
     private fun reply(req: GateRequest, rules: Rules): Verdict {
         val pkg = req.target?.pkg ?: return Verdict.Refuse("no notification to reply to")

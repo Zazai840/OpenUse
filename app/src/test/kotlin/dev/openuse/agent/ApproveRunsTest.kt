@@ -12,7 +12,7 @@ import kotlin.random.Random
 // (Edit runs it with the owner's text) with no agent running; a standing send rule matches the notification's sender.
 class ApproveRunsTest {
     private val sms = "com.google.android.apps.messaging"
-    private val sam = Note("0|$sms|7|sam", sms, "Sam", "7 tonight?", canReply = true, group = false)
+    private val sam = Note("0|$sms|7|sam", sms, "Sam", "7 tonight?", canReply = true, group = false, contact = "Sam")
 
     private class Phone2(var notes: List<Note>) : Phone {
         override fun foreground() = null
@@ -29,7 +29,7 @@ class ApproveRunsTest {
         override fun listApps() = emptyList<Pair<String, String>>()
         val sent = mutableListOf<String>()
         override fun notifications() = notes
-        override fun reply(key: String, pkg: String, sender: String, text: String): String? = null.also { sent += "$sender: $text" }
+        override fun reply(key: String, pkg: String, sender: String, shown: String, text: String): String? = null.also { sent += "$sender: $text" }
         var contacts: List<String>? = listOf("Samantha Lee", "Sam Okafor")
         override fun findContacts(name: String) = contacts?.filter { it.contains(name, ignoreCase = true) }
     }
@@ -49,13 +49,13 @@ class ApproveRunsTest {
         assertEquals(emptyList<String>(), phone.sent); assertEquals(emptyList<StoredAction>(), ran)
         val item = inbox.pending().single()
         assertEquals("Reply to Sam", item.label); assertEquals("Yes, 7 works", item.preview)
-        assertEquals(StoredAction(sam.key, sms, "Sam", "Yes, 7 works"), item.action)
+        assertEquals(StoredAction(sam.key, sms, "Sam", "Yes, 7 works", "7 tonight?"), item.action)
     }
 
     @Test fun approveRunsTheStoredActionOnceWithNoAgentCalling() {
         reply("Yes, 7 works")
         assertTrue(inbox.approve(1))
-        assertEquals(listOf(StoredAction(sam.key, sms, "Sam", "Yes, 7 works")), ran)
+        assertEquals(listOf(StoredAction(sam.key, sms, "Sam", "Yes, 7 works", "7 tonight?")), ran)
         assertFalse(inbox.approve(1)); assertFalse(inbox.edit(1, "x")); assertFalse(inbox.deny(1))
         assertEquals(1, ran.size)
         assertTrue(inbox.describe(1).startsWith("ran:"))
@@ -103,15 +103,24 @@ class ApproveRunsTest {
         assertEquals("sent under the owner's standing rule", r.text)
         assertEquals(listOf("Sam: On my way"), phone.sent)
         assertEquals(Status.STANDING, inbox.all().single().status)
-        val mum = sam.copy(key = "0|$sms|8|mum", title = "Mum")
+        val mum = sam.copy(key = "0|$sms|8|mum", title = "Mum", contact = "Mum")
         phone.notes = listOf(sam, mum)
         assertTrue(tools(rules).call("reply_notification", JSONObject().put("key", mum.key).put("text", "Hi Sam, call me")).text.startsWith("parked"))
         assertEquals(1, phone.sent.size)
     }
 
+    @Test fun aStandingRuleNeedsASavedContactNotJustATitle() {
+        val rules = Rules(standing = listOf(StandingRule(Sensitive.SEND, "Sam")))
+        phone.notes = listOf(sam.copy(contact = null), sam.copy(key = "k2", title = "S.", contact = "Samuel"))
+        for (k in listOf(sam.key, "k2")) assertTrue(tools(rules).call("reply_notification", JSONObject().put("key", k).put("text", "ok")).text.startsWith("parked"))
+        phone.notes = listOf(sam.copy(key = "k3", title = "Sammy", contact = "Sam"))
+        assertEquals("sent under the owner's standing rule", tools(rules).call("reply_notification", JSONObject().put("key", "k3").put("text", "ok")).text)
+        assertEquals(listOf("Sammy: ok"), phone.sent)
+    }
+
     @Test fun aStandingRuleNeverCoversAGroupChatOrAnotherNameOnTheSameTitle() {
         val rules = Rules(standing = listOf(StandingRule(Sensitive.SEND, "Sam")))
-        phone.notes = listOf(sam.copy(group = true), sam.copy(key = "k2", title = "Sam's Pizza"))
+        phone.notes = listOf(sam.copy(group = true), sam.copy(key = "k2", title = "Sam's Pizza", contact = "Sam's Pizza"))
         for (k in listOf(sam.key, "k2")) assertTrue(tools(rules).call("reply_notification", JSONObject().put("key", k).put("text", "ok")).text.startsWith("parked"))
         assertEquals(emptyList<String>(), phone.sent)
     }
@@ -150,7 +159,7 @@ class ApproveRunsTest {
         repeat(3000) {
             val runs = mutableListOf<StoredAction>()
             val inbox = Inbox(java.io.File.createTempFile("inbox", ".json").also { it.deleteOnExit() }, { }, runner = { a -> runs += a; if (rnd.nextInt(4) == 0) "gone" else null })
-            val ids = List(rnd.nextInt(1, 4)) { n -> inbox.park("k$n", "send", "p", "Reply", "draft $n", null, StoredAction("n$n", "p", "S", "draft $n")).id }
+            val ids = List(rnd.nextInt(1, 4)) { n -> inbox.park("k$n", "send", "p", "Reply", "draft $n", null, StoredAction("n$n", "p", "S", "draft $n", "m")).id }
             val first = mutableMapOf<Int, String?>()
             repeat(rnd.nextInt(1, 12)) {
                 val id = ids.random(rnd)
@@ -165,8 +174,8 @@ class ApproveRunsTest {
                 val ranFor = runs.filter { it.key == "n${ids.indexOf(id)}" }
                 val decided = first[id]
                 assertTrue("item $id ran ${ranFor.size} times", ranFor.size <= 1)
-                if (decided == "denied") assertTrue(ranFor.isEmpty())
-                else if (ranFor.isNotEmpty()) assertEquals(decided ?: "draft ${ids.indexOf(id)}", ranFor.single().text)
+                if (decided == "denied" || id !in first) assertTrue(ranFor.isEmpty())
+                else assertEquals(decided ?: "draft ${ids.indexOf(id)}", ranFor.single().text)
             }
         }
     }

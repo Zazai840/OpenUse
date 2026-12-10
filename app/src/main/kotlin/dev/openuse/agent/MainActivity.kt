@@ -180,6 +180,7 @@ class MainActivity : Activity() {
             if (urgent != null) addView(TextView(this@MainActivity).apply { text = urgent; textSize = 14f; setTextColor(errorColor()) })
             addView(TextView(this@MainActivity).apply { text = item.label; textSize = 20f; setTextColor(primaryColor()); setPadding(0, dp(4), 0, 0) })
             addView(TextView(this@MainActivity).apply { text = "${item.kind} · ${item.app}"; textSize = 14f; setTextColor(mutedColor()) })
+            item.action?.let { a -> addView(TextView(this@MainActivity).apply { text = "${a.sender} wrote: ${a.shown}"; textSize = 14f; setTextColor(mutedColor()); setPadding(0, dp(12), 0, 0) }) }
             if (item.preview.isNotEmpty()) addView(TextView(this@MainActivity).apply { text = item.preview; textSize = 16f; setTextColor(primaryColor()); setPadding(0, dp(12), 0, 0) })
             addView(TextView(this@MainActivity).apply { text = "Swipe right to approve, left to deny"; textSize = 12f; setTextColor(mutedColor()); setPadding(0, dp(12), 0, 0) })
         }
@@ -241,7 +242,7 @@ class MainActivity : Activity() {
     }
 
     private fun edit(item: Item) {
-        val input = EditText(this).apply { setText(item.preview.removePrefix("Agent says: ")) }
+        val input = EditText(this).apply { filters = arrayOf(android.text.InputFilter.LengthFilter(Inbox.MAX_PREVIEW)); setText(item.preview.removePrefix("Agent says: ")) }
         AlertDialog.Builder(this).setTitle("Edit").setView(input)
             .setPositiveButton(if (item.action != null) "Send" else "Save") { _, _ -> inbox.edit(item.id, input.text.toString()) }
             .setNegativeButton("Cancel", null).show()

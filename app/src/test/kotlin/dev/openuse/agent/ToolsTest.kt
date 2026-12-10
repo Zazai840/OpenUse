@@ -34,7 +34,7 @@ class ToolsTest {
         override fun openApp(pkg: String, url: String?) = true.also { done += "open $pkg $url" }
         override fun listApps() = listOf("com.android.settings" to "Settings")
         override fun notifications() = listOf(Note("0|com.x|1", "com.x", "Title", "Body", false, false))
-        override fun reply(key: String, pkg: String, sender: String, text: String): String? = null
+        override fun reply(key: String, pkg: String, sender: String, shown: String, text: String): String? = null
         override fun findContacts(name: String): List<String>? = emptyList()
     }
 

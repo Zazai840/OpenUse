@@ -23,7 +23,7 @@ class GateTest {
     // Source: part 1 of the pack 1 plan: a reply through a notification's reply box is a send that asks, and a standing rule matches only the sender.
     @Test fun aNotificationReplyAsksUnlessTheSenderIsExactlyNamedAndNotInAGroup() {
         val named = Rules(standing = listOf(StandingRule(Sensitive.SEND, "Sam")))
-        fun reply(sender: String, pkg: String = messages, group: Boolean = false) = GateRequest("reply_notification", Target(pkg, listOf(sender)), text = "ok", group = group)
+        fun reply(sender: String, pkg: String = messages, group: Boolean = false) = GateRequest("reply_notification", Target(pkg, listOf(sender).filter { it.isNotEmpty() }), text = "ok", group = group)
         assertTrue(Gate.decide(reply("Sam"), Rules()) is Verdict.Ask)
         assertEquals(Verdict.Standing("send Sam"), Gate.decide(reply("sam "), named))
         for (r in listOf(reply("Sam's Pizza"), reply("Samantha"), reply("Sam", group = true), reply(""))) assertTrue(Gate.decide(r, named) is Verdict.Ask)

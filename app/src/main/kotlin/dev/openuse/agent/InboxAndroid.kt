@@ -16,7 +16,7 @@ object InboxHolder {
     @Volatile private var inbox: Inbox? = null
 
     fun get(ctx: Context): Inbox = inbox ?: synchronized(this) {
-        inbox ?: Inbox(File(ctx.filesDir, "inbox.json"), FileAuditLog(File(ctx.filesDir, "audit.log")), onUrgent = { Notifier.urgent(ctx.applicationContext, it) }, runner = { a -> Replies.send(a.key, a.pkg, a.sender, a.text) }).also { inbox = it }
+        inbox ?: Inbox(File(ctx.filesDir, "inbox.json"), FileAuditLog(File(ctx.filesDir, "audit.log")), onUrgent = { Notifier.urgent(ctx.applicationContext, it) }, runner = { a -> Replies.send(a.key, a.pkg, a.sender, a.shown, a.text) }).also { inbox = it }
     }
 }
 

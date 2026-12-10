@@ -10,8 +10,8 @@ import java.time.ZoneId
 
 enum class Status { PENDING, APPROVED, DENIED, EDITED, EXPIRED, CONSUMED, DONE, UNDO_REQUESTED, STANDING, RAN, FAILED }
 
-/** What the phone itself does when the owner approves, with the agent session long gone: send [text] into the reply box of notification [key]. [sender] and [pkg] must still match it when it runs. */
-data class StoredAction(val key: String, val pkg: String, val sender: String, val text: String, val type: String = "reply")
+/** What the phone itself does when the owner approves, with the agent session long gone: send [text] into the reply box of notification [key]. [sender], [pkg] and [shown] (the message being answered, as the owner saw it on the card) must still match it when it runs. */
+data class StoredAction(val key: String, val pkg: String, val sender: String, val text: String, val shown: String)
 
 /**
  * One thing an agent wants the owner to see. [key] fingerprints the action a parked item stands for,
@@ -168,7 +168,7 @@ class Inbox(
         for (i in items) a.put(JSONObject().put("id", i.id).put("key", i.key).put("kind", i.kind).put("app", i.app).put("label", i.label)
             .put("preview", i.preview).put("createdAt", i.createdAt).put("status", i.status.name).put("expiresAt", i.expiresAt)
             .put("edited", i.edited).put("undoHint", i.undoHint).put("resolvedAt", i.resolvedAt)
-            .put("failure", i.failure).put("action", i.action?.let { a -> JSONObject().put("key", a.key).put("pkg", a.pkg).put("sender", a.sender).put("text", a.text).put("type", a.type) }))
+            .put("failure", i.failure).put("action", i.action?.let { a -> JSONObject().put("key", a.key).put("pkg", a.pkg).put("sender", a.sender).put("text", a.text).put("shown", a.shown) }))
         val tmp = File(file.path + ".tmp").also { it.writeText(a.toString()) }
         check(tmp.renameTo(file)) { "could not save the inbox" }
         onChange?.invoke()
@@ -182,7 +182,7 @@ class Inbox(
                 o.getLong("createdAt"), Status.valueOf(o.getString("status")), o.optLong("expiresAt").takeIf { o.has("expiresAt") && !o.isNull("expiresAt") },
                 o.optString("edited").takeIf { !o.isNull("edited") && o.has("edited") }, o.optString("undoHint").takeIf { !o.isNull("undoHint") && o.has("undoHint") },
                 o.optLong("resolvedAt").takeIf { o.has("resolvedAt") && !o.isNull("resolvedAt") },
-                o.optJSONObject("action")?.let { a -> StoredAction(a.getString("key"), a.getString("pkg"), a.getString("sender"), a.getString("text"), a.getString("type")) },
+                o.optJSONObject("action")?.let { a -> StoredAction(a.getString("key"), a.getString("pkg"), a.getString("sender"), a.getString("text"), a.getString("shown")) },
                 o.optString("failure").takeIf { !o.isNull("failure") && o.has("failure") })
         } }
     } catch (_: Exception) { emptyList() }
