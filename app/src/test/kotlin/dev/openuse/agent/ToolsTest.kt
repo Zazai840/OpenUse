@@ -33,7 +33,9 @@ class ToolsTest {
         override fun home() = true.also { done += "home" }
         override fun openApp(pkg: String, url: String?) = true.also { done += "open $pkg $url" }
         override fun listApps() = listOf("com.android.settings" to "Settings")
-        override fun notifications() = listOf("com.x | Title | Body")
+        override fun notifications() = listOf(Note("0|com.x|1", "com.x", "Title", "Body", false, false))
+        override fun reply(key: String, pkg: String, sender: String, shown: String, text: String): String? = null
+        override fun findContacts(name: String): List<String>? = emptyList()
     }
 
     private val log = mutableListOf<String>()
@@ -306,7 +308,7 @@ class ToolsTest {
         assertTrue(t.call("tap", args("{}")).isError)
         assertTrue(t.call("nonsense", args("{}")).isError)
         assertEquals(9, log.size)
-        assertEquals(12, t.definitions.length())
+        assertEquals(14, t.definitions.length())
     }
 
     @Test fun jsonRpcListsAndCallsTools() {
@@ -315,7 +317,7 @@ class ToolsTest {
         assertEquals("2025-06-18", init.getJSONObject("result").getString("protocolVersion"))
         assertEquals(null, h.handle("""{"jsonrpc":"2.0","method":"notifications/initialized"}"""))
         val list = JSONObject(h.handle("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""")!!)
-        assertEquals(12, list.getJSONObject("result").getJSONArray("tools").length())
+        assertEquals(14, list.getJSONObject("result").getJSONArray("tools").length())
         val shot = JSONObject(h.handle("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"screenshot","arguments":{}}}""")!!)
         assertEquals("AQID", shot.getJSONObject("result").getJSONArray("content").getJSONObject(1).getString("data"))
         assertTrue(JSONObject(h.handle("garbage")!!).has("error"))

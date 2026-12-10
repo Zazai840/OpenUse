@@ -13,6 +13,8 @@ data class GateRequest(
     val url: String? = null,
     /** observe() text, read only when a standing rule could apply. */
     val screen: String? = null,
+    /** True when the notification being answered belongs to a group chat, whose title is a name anyone can set. */
+    val group: Boolean = false,
 )
 
 sealed interface Verdict {
@@ -25,9 +27,10 @@ sealed interface Verdict {
 
 /** Every tool call passes Gate.decide; nothing reaches the phone without its verdict. */
 object Gate {
-    private val READ = setOf("observe_screen", "screenshot", "list_apps", "read_notifications")
+    private val READ = setOf("observe_screen", "screenshot", "list_apps", "read_notifications", "find_contact")
     // Bookkeeping with the owner's inbox; they never touch the phone.
     private val INBOX = setOf("record_done", "check_approval")
+    private const val REPLY = "reply_notification"
     private val NAVIGATE = setOf("back", "home", "open_app")
     private val MIDDLE = setOf("tap", "type", "swipe")
 
@@ -65,6 +68,7 @@ object Gate {
 
     fun decide(req: GateRequest, rules: Rules): Verdict {
         val tool = req.tool
+        if (tool == REPLY) return reply(req, rules)
         if (tool !in READ && tool !in INBOX && tool !in NAVIGATE && tool !in MIDDLE) return Verdict.Refuse("unknown tool")
 
         // type() appends to the field, so what must pass is the text the field would then hold.
@@ -82,6 +86,21 @@ object Gate {
             return Verdict.Ask("${kind.name.lowercase()} action in $pkg")
         }
         return if (pkg in rules.allowedApps) Verdict.Allow else Verdict.Ask("$pkg is not on your allowed list")
+    }
+
+    /**
+     * A reply goes into a notification's own reply box, so it is always a send. The target is the notification's package
+     * with the contact (if any) as its one label. A standing send rule applies only when that label,
+     * the saved contact the notification is from (never its title, which a stranger can set), is exactly the rule's name
+     * and the chat is not a group, never to words in the message or on screen.
+     */
+    private fun reply(req: GateRequest, rules: Rules): Verdict {
+        val pkg = req.target?.pkg ?: return Verdict.Refuse("no notification to reply to")
+        if (pkg in PROTECTED_WINDOWS) return Verdict.Refuse("agents cannot act in $pkg")
+        val sender = req.target.labels.singleOrNull()?.trim().orEmpty()
+        rules.standing.firstOrNull { !req.group && sender.isNotEmpty() && it.kind == Sensitive.SEND && it.who.equals(sender, ignoreCase = true) }
+            ?.let { return Verdict.Standing("send ${it.who}") }
+        return Verdict.Ask("send action in $pkg")
     }
 
     private val MARK = """(?:[£$€]|(?<![a-z])(?:gbp|usd|eur)(?![a-z]))"""
