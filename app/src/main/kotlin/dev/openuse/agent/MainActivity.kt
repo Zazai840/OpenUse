@@ -149,7 +149,7 @@ class MainActivity : Activity() {
         inboxBox.removeAllViews()
         val pending = Home.order(inbox.pending())
         if (pending.isEmpty()) {
-            inboxBox.addView(TextView(this).apply { text = "Nothing is waiting for you."; textSize = 18f; setTextColor(primaryColor()); setTextColor(mutedColor()); setPadding(0, dp(24), 0, dp(8)) })
+            inboxBox.addView(TextView(this).apply { text = "Nothing is waiting for you."; textSize = 18f; setTextColor(mutedColor()); setPadding(0, dp(24), 0, dp(8)) })
         } else {
             inboxBox.addView(TextView(this).apply { text = if (pending.size == 1) "1 waiting" else "${pending.size} waiting"; textSize = 14f; setTextColor(mutedColor()) })
             card(pending.first())
