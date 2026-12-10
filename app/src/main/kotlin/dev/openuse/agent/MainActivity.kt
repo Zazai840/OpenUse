@@ -31,6 +31,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         Batches.ensure(this, Rules.load(filesDir))
+        Summon.notify(this)
         inbox.onChange = { list.post { render() } }
         render()
     }

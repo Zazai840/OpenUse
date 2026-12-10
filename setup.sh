@@ -5,6 +5,7 @@
 #   ./setup.sh pair HOST:PORT CODE  pair with a phone over wireless debugging (once)
 #   ./setup.sh rules FILE           replace the owner rules file on the phone (see README)
 #   ./setup.sh connect              forward the MCP port and write .cache/mcp.json for an agent
+#   ./setup.sh relay                run tasks the owner states on the phone through Claude Code (keep it open)
 #   ./setup.sh log                  print the phone's audit log
 # Options (before the command): --connect HOST:PORT, --serial ID, --apk FILE
 set -eu
@@ -64,6 +65,7 @@ doctor() {
   ok=1; ! lists "$(sh_ settings get secure enabled_accessibility_services)" AgentAccessibilityService || ok=0; check "Accessibility service enabled" $ok
   ok=1; ! lists "$(sh_ settings get secure enabled_notification_listeners)" AgentNotificationListener || ok=0; check "Notification access granted" $ok
   ok=1; ! sh_ dumpsys package $APP | grep -q 'android.permission.POST_NOTIFICATIONS: granted=true' || ok=0; check "Notifications allowed" $ok
+  ok=1; ! lists "$(sh_ settings get secure voice_interaction_service)" OpenUseInteractionService || ok=0; check "OpenUse is the phone's assistant" $ok
   ok=1; ! installed $SHIZUKU || ok=0; check "Shizuku installed" $ok
   ok=1; ! sh_ pidof shizuku_server >/dev/null || ok=0; check "Shizuku bridge running" $ok
   ok=1; ! sh_ dumpsys package $APP | grep -q 'moe.shizuku.manager.permission.API_V23: granted=true' || ok=0; check "Shizuku permission granted to OpenUse" $ok
@@ -81,15 +83,29 @@ if [ "$cmd" = rules ]; then
   exit 0
 fi
 if [ "$cmd" = log ]; then a shell run-as $APP cat files/audit.log; exit 0; fi
-if [ "$cmd" = connect ]; then
+connect() {
   token=$(sh_ run-as $APP cat files/token) && [ -n "$token" ] || { echo "No token yet: run ./setup.sh install, and check ./setup.sh doctor." >&2; exit 1; }
   a forward tcp:8765 tcp:8765 >/dev/null
   mkdir -p "$CACHE"
   umask 077
   printf '{"mcpServers":{"openuse":{"type":"http","url":"http://localhost:8765/mcp","headers":{"Authorization":"Bearer %s"}}}}\n' "$token" > "$CACHE/mcp.json"
+}
+if [ "$cmd" = connect ]; then
+  connect
   echo "Forwarded localhost:8765. Agent config (holds the access token): $CACHE/mcp.json"
   echo "Claude Code: claude --mcp-config $CACHE/mcp.json"
   exit 0
+fi
+if [ "$cmd" = relay ]; then
+  command -v claude >/dev/null || { echo "claude (Claude Code) not found on this Mac." >&2; exit 1; }
+  command -v python3 >/dev/null || { echo "python3 not found." >&2; exit 1; }
+  connect
+  # The token goes to the phone on standard input and to the relay as a file, never on a command line.
+  [ -s "$CACHE/relay-token" ] || (umask 077; od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$CACHE/relay-token")
+  a shell "run-as $APP sh -c 'cat > files/relay_token'" < "$CACHE/relay-token"
+  a reverse tcp:8766 tcp:8766 >/dev/null
+  echo "Phone tasks now run here through Claude Code. Leave this open; Ctrl-C stops it."
+  exec python3 "$ROOT/relay/relay.py" "$CACHE/mcp.json" "$CACHE/relay-token"
 fi
 [ "$cmd" = install ] || { echo "unknown command: $cmd" >&2; exit 2; }
 
@@ -119,6 +135,9 @@ a shell settings put secure accessibility_enabled 1
 a shell cmd notification allow_listener "$APP/$APP.AgentNotificationListener"
 a shell pm grant $APP moe.shizuku.manager.permission.API_V23
 a shell pm grant $APP android.permission.POST_NOTIFICATIONS
+# The assistant role makes the power-button hold and corner swipe open OpenUse's panel.
+a shell cmd role add-role-holder --user 0 android.app.role.ASSISTANT $APP >/dev/null
+a shell cmd statusbar add-tile "$APP/$APP.SummonTile" >/dev/null 2>&1 || echo "Add the Ask OpenUse tile from the Quick Settings edit screen." >&2
 
 echo "Starting the Shizuku bridge"
 # Shizuku's own start.sh only appears after its manager UI is used, so run the starter it ships.

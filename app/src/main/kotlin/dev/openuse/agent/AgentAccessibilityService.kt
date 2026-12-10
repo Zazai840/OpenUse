@@ -19,6 +19,7 @@ class AgentAccessibilityService : AccessibilityService() {
             FileAuditLog(File(filesDir, "audit.log")),
         )
         Batches.ensure(this, Rules.load(filesDir))
+        Summon.notify(this)
         try {
             server = McpHttpServer(McpHandler(tools), loadToken(File(filesDir, "token"))).also { it.start() }
         } catch (e: Exception) {
