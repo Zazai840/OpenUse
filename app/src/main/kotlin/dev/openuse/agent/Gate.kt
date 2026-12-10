@@ -84,7 +84,7 @@ object Gate {
         return if (pkg in rules.allowedApps) Verdict.Allow else Verdict.Ask("$pkg is not on your allowed list")
     }
 
-    private val MARK = """(?:[£$€]|\b(?:gbp|usd|eur)\b)"""
+    private val MARK = """(?:[£$€]|(?<![a-z])(?:gbp|usd|eur)(?![a-z]))"""
     private val BEFORE = Regex("""$MARK\s?([\d.,\u00a0 ]*\d)""")
     private val AFTER = Regex("""([\d][\d.,\u00a0 ]*)\s?$MARK""")
     private val CLEAN = Regex("""(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?""")
@@ -93,10 +93,15 @@ object Gate {
     /** What observe() prints when it stopped at its node limit; a cut-short screen cannot vouch for a cap. */
     const val TRUNCATED = "[screen cut short]"
 
+    /** The raw number text beside every currency mark, so an approval can bind to exactly what was shown. */
+    internal fun marked(screen: String): List<String> {
+        val text = screen.lowercase()
+        return (BEFORE.findAll(text) + AFTER.findAll(text)).map { it.groupValues[1].trim() }.toList()
+    }
+
     /** Every amount beside a currency mark, or null when any such number is not plainly readable. */
     internal fun amounts(screen: String): List<Double>? {
-        val text = screen.lowercase()
-        val found = (BEFORE.findAll(text) + AFTER.findAll(text)).map { it.groupValues[1].trim() }.toList()
+        val found = marked(screen)
         if (found.any { !CLEAN.matches(it) }) return null
         return found.map { it.replace(",", "").toDouble() }
     }

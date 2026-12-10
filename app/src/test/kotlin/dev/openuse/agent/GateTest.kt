@@ -137,6 +137,8 @@ class GateTest {
         fun verdict(body: String) = Gate.decide(tap(messages, "Pay now").copy(screen = "window $messages\n  TextView \"Acme $body\" [0,0,1,1]\n"), rules)
         assertEquals(Verdict.Standing("pay Acme"), verdict("£5"))
         assertEquals(Verdict.Standing("pay Acme"), verdict("15 GBP"))
+        assertTrue(verdict("GBP150.00 and £2") is Verdict.Ask)
+        assertTrue(verdict("150.00USD and £2") is Verdict.Ask)
         for (bad in listOf("€1.234,56", "\$1 234", "50,00 €", "£5 and £1.234,56", "£1,23")) assertTrue(bad, verdict(bad) is Verdict.Ask)
         assertTrue(Gate.decide(tap(messages, "Pay now").copy(screen = "window $messages\n  TextView \"Acme £5\" [0,0,1,1]\n${Gate.TRUNCATED}\n"), rules) is Verdict.Ask)
     }

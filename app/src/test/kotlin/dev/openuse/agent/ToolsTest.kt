@@ -259,6 +259,16 @@ class ToolsTest {
         assertEquals(emptyList<String>(), phone.done)
     }
 
+    @Test fun approvingOneUnreadableCheckoutDoesNotReleaseAnother() {
+        phone.sendButton = Target(messages, listOf("Place order"))
+        phone.screen = "window $messages\n  TextView \"Total 50,00 €\" [0,0,1,1]\n"
+        tools().call("tap", args(tapSend))
+        inbox.approve(1)
+        phone.screen = "window $messages\n  TextView \"Total 5000,00 €\" [0,0,1,1]\n"
+        assertTrue(tools().call("tap", args(tapSend)).text.startsWith("parked"))
+        assertEquals(emptyList<String>(), phone.done)
+    }
+
     @Test fun aNameInTheKeyboardWindowDoesNotSatisfyASendRule() {
         phone.screen = "window com.google.android.inputmethod.latin\n  TextView \"Sam\" [0,0,1,1]\nwindow $messages\n  TextView \"Chat\" [0,0,1,1]\n"
         assertTrue(tools(standing).call("tap", args(tapSend)).text.startsWith("parked"))

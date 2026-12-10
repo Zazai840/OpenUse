@@ -98,7 +98,7 @@ class GatePropertyTest {
         return when (rnd.nextInt(10)) {
             0 -> Amount("£ $plain", p)
             1 -> Amount("GBP $plain", p)
-            2 -> Amount("$plain GBP", p)
+            2 -> Amount(listOf("$plain GBP", "GBP$plain", "${plain}USD", "EUR$thousands").random(rnd), p)
             3 -> Amount("\u20ac$thousands", p)
             4 -> Amount("\$$plain", p)
             5 -> Amount("\u20ac" + thousands.map { when (it) { ',' -> '.'; '.' -> ','; else -> it } }.joinToString(""), null)

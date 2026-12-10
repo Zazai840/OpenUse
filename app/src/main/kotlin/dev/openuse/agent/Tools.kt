@@ -122,7 +122,7 @@ class Tools(
     // An approval must cover what the owner read: the draft in the field and the amounts on screen, not only the button.
     private fun approvalContext(req: GateRequest): String {
         val draft = phone.focusedField()?.takeIf { !it.isPassword }?.current.orEmpty()
-        val amounts = req.screen?.let { Gate.amounts(it)?.sorted()?.joinToString(",") ?: "unreadable" }.orEmpty()
+        val amounts = req.screen?.let { Gate.marked(it).sorted().joinToString("|") }.orEmpty()
         return "$draft\u0000$amounts"
     }
 
