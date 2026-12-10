@@ -22,7 +22,7 @@ class MainActivity : Activity() {
         inbox = InboxHolder.get(this)
         list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 120, 48, 48)
+            setPadding(32, 120, 32, 48)
         }
         setContentView(ScrollView(this).apply { addView(list) })
     }
@@ -67,7 +67,7 @@ class MainActivity : Activity() {
         if (item.preview.isNotEmpty()) text(item.preview, 16f, top = 8)
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         // Equal shares of the row: wrapped content cut "Deny" in half on a narrow screen.
-        fun choice(label: String, onClick: () -> Unit) = row.addView(Button(this).apply { text = label; isAllCaps = false; setOnClickListener { onClick() } }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        fun choice(label: String, onClick: () -> Unit) = row.addView(Button(this).apply { text = label; isAllCaps = false; textSize = 14f; minWidth = 0; minimumWidth = 0; setPadding(8, 16, 8, 16); setOnClickListener { onClick() } }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         choice("Approve") { inbox.approve(item.id) }
         choice("Edit") { edit(item) }
         choice("Deny") { inbox.deny(item.id) }
