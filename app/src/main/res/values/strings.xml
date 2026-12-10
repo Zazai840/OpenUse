@@ -1,3 +1,3 @@
 <resources>
-    <string name="accessibility_description">OpenUse agent layer. In this version it does nothing yet.</string>
+    <string name="accessibility_description">OpenUse agent layer. Lets agents you connect read the screen and act in apps, under your rules.</string>
 </resources>
