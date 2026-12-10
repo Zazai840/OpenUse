@@ -57,7 +57,11 @@ class MainActivity : Activity() {
         inboxBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         field = EditText(this).apply { hint = "Ask your phone"; setSingleLine(true); imeOptions = EditorInfo.IME_ACTION_SEND; minHeight = dp(48) }
         speaker = Speaker(this, { field.setText(it) }, { progress.text = it })
-        val send = { if (TaskRunner.start(this, field.text.toString())) field.setText("") }
+        val send = {
+            if (TaskRunner.start(this, field.text.toString())) field.setText("")
+            field.clearFocus()
+            (getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(field.windowToken, 0)
+        }
         field.setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_SEND) { send(); true } else false }
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(24), 0, 0)
