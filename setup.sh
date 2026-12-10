@@ -66,6 +66,7 @@ doctor() {
   ok=1; ! lists "$(sh_ settings get secure enabled_notification_listeners)" AgentNotificationListener || ok=0; check "Notification access granted" $ok
   ok=1; ! sh_ dumpsys package $APP | grep -q 'android.permission.POST_NOTIFICATIONS: granted=true' || ok=0; check "Notifications allowed" $ok
   ok=1; ! lists "$(sh_ settings get secure voice_interaction_service)" OpenUseInteractionService || ok=0; check "OpenUse is the phone's assistant" $ok
+  ok=1; ! sh_ cmd role get-role-holders --user 0 android.app.role.HOME | grep -qx $APP || ok=0; check "OpenUse is the home app" $ok
   ok=1; ! installed $SHIZUKU || ok=0; check "Shizuku installed" $ok
   ok=1; ! sh_ pidof shizuku_server >/dev/null || ok=0; check "Shizuku bridge running" $ok
   ok=1; ! sh_ dumpsys package $APP | grep -q 'moe.shizuku.manager.permission.API_V23: granted=true' || ok=0; check "Shizuku permission granted to OpenUse" $ok
@@ -137,6 +138,8 @@ a shell pm grant $APP moe.shizuku.manager.permission.API_V23
 a shell pm grant $APP android.permission.POST_NOTIFICATIONS
 # The assistant role makes the power-button hold and corner swipe open OpenUse's panel.
 a shell cmd role add-role-holder --user 0 android.app.role.ASSISTANT $APP >/dev/null
+# The home role makes OpenUse the home screen; Settings, Default apps, Home app switches back.
+a shell cmd role add-role-holder --user 0 android.app.role.HOME $APP >/dev/null
 a shell cmd statusbar add-tile "$APP/$APP.SummonTile" >/dev/null 2>&1 || echo "Add the Ask OpenUse tile from the Quick Settings edit screen." >&2
 
 echo "Starting the Shizuku bridge"

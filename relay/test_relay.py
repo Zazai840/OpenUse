@@ -85,6 +85,15 @@ class Relay(unittest.TestCase):
         self.assertEqual(pairs["--allowedTools"], "mcp__openuse")
         self.assertEqual(pairs["--max-turns"], "30")
 
+    def test_the_relay_is_the_owners_own_claude_code_on_loopback_only(self):
+        # The owner's ask: only each owner's own computer and model are used, never anyone else's.
+        self.assertEqual(relay.claude_command("mcp.json")[0], "claude")
+        server = relay.serve(TOKEN, "mcp.json", port=0)
+        try:
+            self.assertEqual(server.server_address[0], "127.0.0.1")
+        finally:
+            server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()
