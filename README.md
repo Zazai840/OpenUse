@@ -2,7 +2,7 @@
 
 OpenUse is a planned open-source agent layer for stock Android. The idea comes from Omarchy, a setup script that turns a fresh Arch Linux install into a finished desktop. OpenUse aims to do the same for a phone: leave the phone's own software in place, and add a layer that lets an agent do things on it, under rules the owner writes.
 
-**Status: build 1 (Phone joins) exists; build 2 and everything after it do not.** There is no release yet. Build 1 has been run only on an Android 14 emulator (arm64), not on a real phone. Everything below that is not build 1 describes what the project is going to be. Where a point is unverified, this README says so.
+**Status: builds 1 (Phone joins) and 2 (Agents drive it) exist; everything after them does not.** There is no release yet. Both have been run only on an Android 14 emulator (arm64), not on a real phone. Everything below that is not build 1 or 2 describes what the project is going to be. Where a point is unverified, this README says so.
 
 ## What it will be
 
@@ -31,20 +31,34 @@ What is verified: on a fresh Android 14 emulator, the doctor shows six FAIL line
 
 What is not verified: a real phone, wireless debugging, and Android 13. The accessibility and notification grants are written with ADB shell commands, which may behave differently on phone makers' Android versions. Shizuku stops when the phone reboots, so run `./setup.sh` again after a reboot. Force-stopping the OpenUse app also switches its accessibility service off; the doctor shows that.
 
-The accessibility service and notification listener are empty shells in build 1. They do nothing until build 2 gives agents tools.
+### Build 2: Agents drive it (built, emulator only)
 
-### Build 2: Agents drive it
+The accessibility service hosts a Model Context Protocol (MCP) server on the phone's loopback address (port 8765, plain JSON over HTTP, no streaming). The Mac reaches it through an ADB tunnel, and every request needs the access token the app creates on first start. Its tools:
 
-A Model Context Protocol (MCP) server listens on localhost on the phone. The Mac reaches it through an ADB tunnel. Its tools are planned as:
-
-- `observe_screen`, `screenshot`
+- `observe_screen` (every visible element with its label and pixel bounds), `screenshot`
 - `tap`, `type`, `swipe`, `back`, `home`
 - `open_app`, `list_apps`
-- `read_notifications`
+- `read_notifications` (OpenUse's own approval notifications are left out)
 
-Every call passes through the owner-rule gate described above. URL schemes outside an allow list are refused. Build 2 will get a careful review before it is merged.
+```sh
+./setup.sh rules rules.json    # your rules file, replaced on the phone at any time
+./setup.sh connect             # forwards the port, writes .cache/mcp.json
+claude --mcp-config .cache/mcp.json
+./setup.sh log                 # one JSON line per call
+```
 
-The check for Build 2 is five scripted tasks, run by Claude Code on a Mac against the emulator.
+`rules.json` holds `allowedApps` (packages where an agent may tap, type and swipe without asking), `allowedUrlSchemes` (default `["https"]`) and `askTimeoutSeconds` (default 60). A missing or broken file gives the strictest defaults.
+
+Every call goes through one gate:
+
+- Looking, reading and navigating are always allowed.
+- Tap, type and swipe are allowed in a listed app and ask by notification in any other.
+- A tap on a button whose label or id reads as pay, send, delete, call or log in, and typing into a password field, ask in every app. The notification has Approve and Deny. No answer before the timeout counts as Deny, and Deny does nothing. If the screen under the tap changed while the owner decided, the tap is dropped.
+- URL schemes outside the allow list, and dial-code strings like `*#06#`, are refused, whether given to `open_app` or typed.
+- Agents cannot tap, type or swipe in the system UI or in OpenUse itself, so they cannot answer their own approval.
+- Every call is logged with its tool, app, label, decision and outcome. Typed text is logged only as its length.
+
+Limits: sensitive buttons are found by their words, so a button with an unlabelled icon looks ordinary; list only apps you trust. The token is read over `run-as`, so this build works only for a debug APK. Not verified: a real phone, Android 13, and apps that block accessibility.
 
 ### Later
 

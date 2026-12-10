@@ -2,5 +2,10 @@ package dev.openuse.agent
 
 import android.service.notification.NotificationListenerService
 
-/** Build 1 only needs the listener to exist and be allowed; build 2 adds read_notifications. */
-class AgentNotificationListener : NotificationListenerService()
+/** Holds the live connection that read_notifications reads from. */
+class AgentNotificationListener : NotificationListenerService() {
+    override fun onListenerConnected() { instance = this }
+    override fun onListenerDisconnected() { if (instance === this) instance = null }
+
+    companion object { @Volatile var instance: AgentNotificationListener? = null }
+}

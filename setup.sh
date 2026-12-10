@@ -1,8 +1,11 @@
 #!/bin/sh
-# OpenUse build 1: make an Android phone or emulator agent-ready from a Mac, over ADB.
+# OpenUse setup: make an Android phone or emulator agent-ready from a Mac, over ADB.
 #   ./setup.sh [install]            install the app and Shizuku, grant access, start the bridge, run doctor
 #   ./setup.sh doctor               report each grant, exit 1 if any is red
 #   ./setup.sh pair HOST:PORT CODE  pair with a phone over wireless debugging (once)
+#   ./setup.sh rules FILE           replace the owner rules file on the phone (see README)
+#   ./setup.sh connect              forward the MCP port and write .cache/mcp.json for an agent
+#   ./setup.sh log                  print the phone's audit log
 # Options (before the command): --connect HOST:PORT, --serial ID, --apk FILE
 set -eu
 
@@ -68,6 +71,25 @@ doctor() {
 }
 
 if [ "$cmd" = doctor ]; then doctor; exit $?; fi
+
+# run-as reaches the app's private files; it works because the build is a debug build.
+if [ "$cmd" = rules ]; then
+  [ $# -eq 2 ] && [ -f "$2" ] || { echo "usage: $0 rules FILE" >&2; exit 2; }
+  a shell "run-as $APP sh -c 'cat > files/rules.json'" < "$2"
+  echo "Rules updated."
+  exit 0
+fi
+if [ "$cmd" = log ]; then a shell run-as $APP cat files/audit.log; exit 0; fi
+if [ "$cmd" = connect ]; then
+  token=$(sh_ run-as $APP cat files/token) && [ -n "$token" ] || { echo "No token yet: run ./setup.sh install, and check ./setup.sh doctor." >&2; exit 1; }
+  a forward tcp:8765 tcp:8765 >/dev/null
+  mkdir -p "$CACHE"
+  umask 077
+  printf '{"mcpServers":{"openuse":{"type":"http","url":"http://localhost:8765/mcp","headers":{"Authorization":"Bearer %s"}}}}\n' "$token" > "$CACHE/mcp.json"
+  echo "Forwarded localhost:8765. Agent config (holds the access token): $CACHE/mcp.json"
+  echo "Claude Code: claude --mcp-config $CACHE/mcp.json"
+  exit 0
+fi
 [ "$cmd" = install ] || { echo "unknown command: $cmd" >&2; exit 2; }
 
 sdk=$(sh_ getprop ro.build.version.sdk)
