@@ -60,7 +60,7 @@ Every call goes through one gate:
 
 Limits: sensitive buttons are found by their words, so a button with an unlabelled icon looks ordinary; list only apps you trust. The token is read over `run-as`, so this build works only for a debug APK. Not verified: a real phone, Android 13, and apps that block accessibility.
 
-### Build 3: Approval inbox (written, unit-tested, not yet run on a device)
+### Build 3: Approval inbox (unit-tested and run on an Android 14 emulator)
 
 An action the gate asks about no longer waits for a notification answer. The tool call returns `parked: item N` at once and nothing happens. The OpenUse app's home screen now opens on the inbox: each waiting item shows what it is and a preview (the text in the focused field, or the agent's own words, marked as such). The owner taps:
 
@@ -73,6 +73,8 @@ Two more tools: `record_done` shows the owner a reversible thing the agent alrea
 Items reach the owner in `batchTimes` (default `["08:00","18:00"]`, local time) as one "N items waiting" notification, using an inexact one-minute alarm window; nothing else notifies, so items parked between batches wait. An urgent item notifies at once and lapses unanswered after its time. The inbox is also the way to read waiting items at any time.
 
 `standing` holds narrow rules, such as `{"kind":"send","who":"Sam"}` or `{"kind":"pay","who":"Acme","cap":20}`. A send runs unasked only if the named contact is in the chat's heading: the window title or a heading element of the app's own window, not an earlier message, a contact list or a field the agent typed in. Apps that show no readable heading never match a send rule and always park. A payment needs the payee anywhere in that window outside editable fields and every amount on screen, including typed ones, at or under the cap. Amounts are read beside £, $, € or GBP, USD, EUR written plainly (`£1,234.50`, `50 GBP`); any other format (`€1.234,56`, `50,00 €`, `$1 234`), or a screen the reader had to cut short, makes the rule not apply and the payment parks. Calls, deletes and log-ins cannot have a rule, and a rule that cannot be read is dropped. Sends made under a rule show in the inbox's recent list.
+
+Not verified: a real phone, real messaging or shopping apps (a test app stood in), and whether real apps expose a chat heading.
 
 Every park, approval, edit, denial, undo, expiry and standing-rule send is a `decision` line in the same log (`./setup.sh log`), without the draft text. Limits: an agent's preview of a checkout is its own claim, which is why it is labelled; a phone restart does not re-arm the batch alarm until the accessibility service reconnects.
 
