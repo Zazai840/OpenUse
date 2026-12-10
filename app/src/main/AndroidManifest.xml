@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Asked for only when the owner taps Speak. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Lets the doctor see whether Shizuku is installed, and list_apps see launchable apps. -->
     <queries>
         <package android:name="moe.shizuku.privileged.api" />

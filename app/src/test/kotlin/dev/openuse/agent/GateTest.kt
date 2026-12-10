@@ -14,10 +14,21 @@ class GateTest {
         GateRequest("tap", Target(pkg, labels.toList(), password), pkg)
 
     @Test fun readingAndNavigatingAlwaysAllowed() {
-        for (t in listOf("observe_screen", "screenshot", "list_apps", "read_notifications", "back", "home")) {
+        for (t in listOf("observe_screen", "screenshot", "list_apps", "read_notifications", "find_contact", "back", "home")) {
             assertEquals(t, Verdict.Allow, Gate.decide(GateRequest(t, foreground = "com.bank.app"), Rules()))
         }
         assertEquals(Verdict.Allow, Gate.decide(GateRequest("open_app"), Rules()))
+    }
+
+    // Source: part 1 of the pack 1 plan: a reply through a notification's reply box is a send that asks, and a standing rule matches only the sender.
+    @Test fun aNotificationReplyAsksUnlessTheSenderIsExactlyNamedAndNotInAGroup() {
+        val named = Rules(standing = listOf(StandingRule(Sensitive.SEND, "Sam")))
+        fun reply(sender: String, pkg: String = messages, group: Boolean = false) = GateRequest("reply_notification", Target(pkg, listOf(sender)), text = "ok", group = group)
+        assertTrue(Gate.decide(reply("Sam"), Rules()) is Verdict.Ask)
+        assertEquals(Verdict.Standing("send Sam"), Gate.decide(reply("sam "), named))
+        for (r in listOf(reply("Sam's Pizza"), reply("Samantha"), reply("Sam", group = true), reply(""))) assertTrue(Gate.decide(r, named) is Verdict.Ask)
+        assertTrue(Gate.decide(reply("Sam", pkg = "dev.openuse.agent"), named) is Verdict.Refuse)
+        assertTrue(Gate.decide(GateRequest("reply_notification"), named) is Verdict.Refuse)
     }
 
     @Test fun middleActionAllowedOnlyInListedApps() {

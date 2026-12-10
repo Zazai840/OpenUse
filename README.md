@@ -2,7 +2,7 @@
 
 OpenUse is a planned open-source agent layer for stock Android. The idea comes from Omarchy, a setup script that turns a fresh Arch Linux install into a finished desktop. OpenUse aims to do the same for a phone: leave the phone's own software in place, and add a layer that lets an agent do things on it, under rules the owner writes.
 
-**Status: builds 1 (Phone joins), 2 (Agents drive it), 3 (Approval inbox), 4 (Tasks from the phone) and 5 (Home screen) are written; everything after them does not exist.** There is no release yet. Builds 1 and 2 have been run only on an Android 14 emulator (arm64), not on a real phone. Build 3 has unit tests only so far and has not run on a device. Build 4 has run on the emulator with a stand-in for Claude Code (see its section). Build 5 has unit tests and has run on the emulator with the same stand-in for Claude Code. Everything below that is not build 1 to 5 describes what the project is going to be. Where a point is unverified, this README says so.
+**Status: builds 1 (Phone joins), 2 (Agents drive it), 3 (Approval inbox), 4 (Tasks from the phone) 5 (Home screen) and 6 (part 1 of task pack 1: approvals the phone runs) are written; everything after them does not exist.** There is no release yet. Builds 1 and 2 have been run only on an Android 14 emulator (arm64), not on a real phone. Build 3 has unit tests only so far and has not run on a device. Build 4 has run on the emulator with a stand-in for Claude Code (see its section). Build 5 has unit tests and has run on the emulator with the same stand-in for Claude Code. Build 6 has unit tests; its emulator checks are listed in its section. Everything below that is not build 1 to 6 describes what the project is going to be. Where a point is unverified, this README says so.
 
 ## What it will be
 
@@ -64,7 +64,7 @@ Limits: sensitive buttons are found by their words, so a button with an unlabell
 
 An action the gate asks about no longer waits for a notification answer. The tool call returns `parked: item N` at once and nothing happens. The OpenUse app's home screen now opens on the inbox: each waiting item shows what it is and a preview (the text in the focused field, or the agent's own words, marked as such). The owner taps:
 
-- **Approve:** the agent polls `check_approval`, sees `approved` and repeats the same action once. The approval is single-use, lapses after 10 minutes, and covers only that button in that app with the same draft in the focused field and the same amounts on screen. A changed draft or total parks again.
+- **Approve:** (for a stored action, see Build 6) the agent polls `check_approval`, sees `approved` and repeats the same action once. The approval is single-use, lapses after 10 minutes, and covers only that button in that app with the same draft in the focused field and the same amounts on screen. A changed draft or total parks again.
 - **Edit:** nothing runs; the agent gets the owner's text back from `check_approval` and has to park again.
 - **Deny:** nothing runs. A repeat of the action parks a new item.
 
@@ -111,6 +111,14 @@ OpenUse is the phone's home app (`./setup.sh` grants the home role; the doctor c
 - A one-line warning above the inbox appears only when a setup check fails; tapping it opens the doctor report.
 
 Not built: widgets, wallpaper, folders, a clock, other layouts for the inbox (a list, a count first), and a way to keep tasks from the Mac after the app is force-stopped. Not verified: a real phone, and third-party launcher quirks with Recents on other Android versions.
+
+### Build 6: Approvals the phone runs, and notification replies (part 1 of task pack 1; emulator checks listed below)
+
+A parked item can carry a stored action. For a reply, Approve makes the phone send it itself through the notification's own reply box, with no agent running, so a batch approval at 08:00 or 18:00 no longer lapses. Edit sends the owner's own text instead; Deny sends nothing. The card shows exactly the text that will be sent, and a reply over 1,000 characters is refused so nothing is cut off before the owner reads it. If the notification was dismissed, changed sender or lost its reply box, the item shows `failed` with the reason and nothing is sent; it is never retried.
+
+New tools: `read_notifications` now gives one tab-separated line per notification (key, package, title, text, `reply` or `no-reply`); `reply_notification(key, text)` is a send that parks; `find_contact(name)` returns display names only (never numbers) and needs the contacts permission that `./setup.sh` grants and the doctor checks. A `send` standing rule also covers a reply when the notification's title, which the chat app posted, equals the rule's name (ignoring case); it never covers a group chat or a longer name such as "Sam's Pizza".
+
+Not verified: a real phone or real chat apps (a reply box can be missing or open the app instead); Gmail and email are later parts.
 
 ## Where this is going
 

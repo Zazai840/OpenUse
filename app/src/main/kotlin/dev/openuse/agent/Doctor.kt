@@ -32,6 +32,7 @@ object Doctor {
             Check("OpenUse is the home app", context.getSystemService(android.app.role.RoleManager::class.java).isRoleHeld(android.app.role.RoleManager.ROLE_HOME)),
             Check("Shizuku installed", shizukuInstalled),
             Check("Shizuku bridge running", Shizuku.pingBinder()),
+            Check("Contacts access granted", context.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED),
             Check(
                 "Shizuku permission granted to OpenUse",
                 context.checkSelfPermission(SHIZUKU_PERMISSION) == PackageManager.PERMISSION_GRANTED,

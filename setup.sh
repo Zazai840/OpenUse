@@ -69,6 +69,7 @@ doctor() {
   ok=1; ! sh_ cmd role get-role-holders --user 0 android.app.role.HOME | grep -qx $APP || ok=0; check "OpenUse is the home app" $ok
   ok=1; ! installed $SHIZUKU || ok=0; check "Shizuku installed" $ok
   ok=1; ! sh_ pidof shizuku_server >/dev/null || ok=0; check "Shizuku bridge running" $ok
+  ok=1; ! sh_ dumpsys package $APP | grep -q 'android.permission.READ_CONTACTS: granted=true' || ok=0; check "Contacts access granted" $ok
   ok=1; ! sh_ dumpsys package $APP | grep -q 'moe.shizuku.manager.permission.API_V23: granted=true' || ok=0; check "Shizuku permission granted to OpenUse" $ok
   [ $failed -eq 0 ] && echo "All green." || echo "Not ready. Run: $0 install"
   return $failed
@@ -136,6 +137,7 @@ a shell settings put secure accessibility_enabled 1
 a shell cmd notification allow_listener "$APP/$APP.AgentNotificationListener"
 a shell pm grant $APP moe.shizuku.manager.permission.API_V23
 a shell pm grant $APP android.permission.POST_NOTIFICATIONS
+a shell pm grant $APP android.permission.READ_CONTACTS
 # The assistant role makes the power-button hold and corner swipe open OpenUse's panel.
 a shell cmd role add-role-holder --user 0 android.app.role.ASSISTANT $APP >/dev/null
 # The home role makes OpenUse the home screen; Settings, Default apps, Home app switches back.

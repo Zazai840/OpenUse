@@ -18,8 +18,15 @@ interface Phone {
     fun home(): Boolean
     fun openApp(pkg: String, url: String?): Boolean
     fun listApps(): List<Pair<String, String>>
-    fun notifications(): List<String>
+    fun notifications(): List<Note>
+    /** Sends [text] into the reply box of the notification [key]; null when sent, else why not. */
+    fun reply(key: String, pkg: String, sender: String, text: String): String?
+    /** Display names of contacts containing [name]; null when contacts access is not granted. */
+    fun findContacts(name: String): List<String>?
 }
+
+/** One active notification as an agent sees it. [key] is Android's own id for it; [canReply] says it has a free-text reply box. */
+data class Note(val key: String, val pkg: String, val title: String, val text: String, val canReply: Boolean, val group: Boolean)
 
 class Screenshot(val jpeg: ByteArray, val width: Int, val height: Int)
 
@@ -53,7 +60,9 @@ class Tools(
         tool("home", "Press Home.")
         tool("open_app", "Launch an app by package name, optionally opening a URL in it (only schemes on the owner's allow list).", "package" to "string", "url?" to "string")
         tool("list_apps", "List launchable apps as package and label.")
-        tool("read_notifications", "Read the active notifications.")
+        tool("read_notifications", "Read the active notifications, one per line: key, package, title (the sender), text, and reply (a reply box exists) or no-reply, separated by tabs.")
+        tool("reply_notification", "Reply to a notification through its own reply box (key from read_notifications). A send: it parks the draft in the owner's inbox and the phone sends it when they approve, even after you have finished, so do not wait or repeat it. A standing rule for that sender sends it at once.", "key" to "string", "text" to "string")
+        tool("find_contact", "Find contacts by name (display names only, up to 10). Read-only; needs contacts access.", "name" to "string")
         tool("record_done", "Tell the owner about a reversible thing you already did (e.g. moved an appointment). It appears in their inbox with an Undo button.", "summary" to "string", "undo_hint?" to "string")
         tool("check_approval", "Ask what the owner decided about a parked item: pending, approved, denied, edited (with their text), expired, or undo_requested.", "id" to "integer")
     }
@@ -74,8 +83,36 @@ class Tools(
         return result
     }
 
+    private fun reply(a: JSONObject, entry: JSONObject, rules: Rules): ToolResult {
+        val text = a.getString("text")
+        if (text.isBlank() || text.length > Inbox.MAX_PREVIEW) return ToolResult("a reply must be 1 to ${Inbox.MAX_PREVIEW} characters", true)
+        val note = phone.notifications().firstOrNull { it.key == a.getString("key") } ?: return ToolResult("no such notification; read_notifications again", true)
+        if (!note.canReply) return ToolResult("that notification has no reply box", true)
+        entry.put("app", note.pkg).put("text_len", text.length)
+        val v = Gate.decide(GateRequest("reply_notification", Target(note.pkg, listOf(note.title)), text = text, group = note.group), rules)
+        val label = "Reply to ${note.title.take(60)}"
+        val action = StoredAction(note.key, note.pkg, note.title, text)
+        return when (v) {
+            is Verdict.Refuse -> { entry.put("decision", "refuse").put("detail", v.reason); ToolResult("refused: ${v.reason}", true) }
+            is Verdict.Standing -> {
+                entry.put("decision", "standing").put("rule", v.rule)
+                val why = phone.reply(note.key, note.pkg, note.title, text)
+                if (why != null) return ToolResult("not sent: $why", true)
+                inbox.record(Status.STANDING, "send", note.pkg, label, text, rule = v.rule)
+                ToolResult("sent under the owner's standing rule")
+            }
+            else -> {
+                entry.put("decision", "ask")
+                val item = inbox.park(Inbox.key("reply_notification", null, note.pkg, text, note.key), "send", note.pkg, label, text, null, action)
+                entry.put("approval", "parked").put("item", item.id)
+                ToolResult("parked: item ${item.id} waits in the owner's inbox; nothing was sent. When they approve, the phone sends this itself: do not repeat it and do not wait. check_approval ${item.id} shows what happened.")
+            }
+        }
+    }
+
     private fun run(name: String, a: JSONObject, entry: JSONObject): ToolResult {
         val rules = rules()
+        if (name == "reply_notification") return reply(a, entry, rules)
         val base = when (name) {
             "tap" -> GateRequest(name, phone.targetAt(a.getInt("x"), a.getInt("y")), phone.foreground())
             "swipe" -> GateRequest(name, phone.targetAt(a.getInt("x1"), a.getInt("y1")), phone.foreground())
@@ -147,7 +184,10 @@ class Tools(
         "record_done" -> inbox.record(Status.DONE, "done", "", "", a.getString("summary"), a.optString("undo_hint").ifEmpty { null }).let { ToolResult("recorded as item ${it.id}") }
         "check_approval" -> ToolResult(inbox.describe(a.getInt("id")))
         "list_apps" -> ToolResult(phone.listApps().joinToString("\n") { "${it.first}  ${it.second}" })
-        else -> ToolResult(phone.notifications().joinToString("\n").ifEmpty { "no notifications" })
+        "find_contact" -> phone.findContacts(a.getString("name"))?.let { ToolResult(it.take(10).joinToString("\n").ifEmpty { "no contact matches" }) } ?: ToolResult("contacts access is not granted", true)
+        else -> ToolResult(phone.notifications().joinToString("\n") { n ->
+            listOf(n.key, n.pkg, n.title, n.text, if (n.canReply) "reply" else "no-reply").joinToString("\t") { Gate.oneLine(it).replace('\t', ' ') }
+        }.ifEmpty { "no notifications" })
     }
 
     private fun done(ok: Boolean, word: String) = if (ok) ToolResult(word) else ToolResult("$word failed", true)

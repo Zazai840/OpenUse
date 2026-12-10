@@ -166,7 +166,8 @@ class MainActivity : Activity() {
         if (recent.isEmpty()) return
         inboxBox.addView(TextView(this).apply { text = "Recently handled"; textSize = 14f; setTextColor(mutedColor()); setPadding(0, dp(16), 0, 0) })
         for (item in recent) inboxBox.addView(TextView(this).apply {
-            text = "${item.status.name.lowercase().replace('_', ' ')} · ${item.label.ifEmpty { item.kind }}${if (item.preview.isNotEmpty()) " · " + item.preview.take(60) else ""}"
+            val sent = if (item.status == Status.RAN) item.edited ?: item.preview else item.preview
+            text = "${if (item.status == Status.RAN) "sent" else item.status.name.lowercase().replace('_', ' ')} · ${item.label.ifEmpty { item.kind }}${if (sent.isNotEmpty()) " · " + sent.take(60) else ""}${item.failure?.let { " · $it" } ?: ""}"
             textSize = 14f; setTextColor(mutedColor()); setPadding(0, dp(4), 0, 0)
         })
     }
@@ -242,7 +243,7 @@ class MainActivity : Activity() {
     private fun edit(item: Item) {
         val input = EditText(this).apply { setText(item.preview.removePrefix("Agent says: ")) }
         AlertDialog.Builder(this).setTitle("Edit").setView(input)
-            .setPositiveButton("Save") { _, _ -> inbox.edit(item.id, input.text.toString()) }
+            .setPositiveButton(if (item.action != null) "Send" else "Save") { _, _ -> inbox.edit(item.id, input.text.toString()) }
             .setNegativeButton("Cancel", null).show()
     }
 

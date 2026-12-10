@@ -161,13 +161,18 @@ class AndroidPhone(private val svc: AgentAccessibilityService) : Phone {
     }
 
     // OpenUse's own approval notifications are hidden so an agent cannot read how to answer them.
-    override fun notifications(): List<String> = AgentNotificationListener.instance?.activeNotifications.orEmpty()
-        .filter { it.packageName != svc.packageName }
-        .sortedByDescending { it.postTime }
-        .map { n ->
-            val e = n.notification.extras
-            "${n.packageName} | ${e.getCharSequence("android.title") ?: ""} | ${e.getCharSequence("android.text") ?: ""}"
-        }
+    override fun notifications(): List<Note> = Replies.notes().filter { it.pkg != svc.packageName }
+
+    override fun reply(key: String, pkg: String, sender: String, text: String) = Replies.send(key, pkg, sender, text)
+
+    override fun findContacts(name: String): List<String>? {
+        if (svc.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return null
+        val like = name.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        if (like.isEmpty()) return emptyList()
+        val column = android.provider.ContactsContract.Contacts.DISPLAY_NAME
+        return svc.contentResolver.query(android.provider.ContactsContract.Contacts.CONTENT_URI, arrayOf(column), "$column LIKE ? ESCAPE '\\'", arrayOf("%$like%"), "$column LIMIT 10")
+            ?.use { c -> generateSequence { if (c.moveToNext()) c.getString(0) else null }.toList() }.orEmpty()
+    }
 
     private companion object { const val MAX_NODES = 400 }
 }
