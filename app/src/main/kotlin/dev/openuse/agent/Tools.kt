@@ -109,13 +109,19 @@ class Tools(
                 if (name == "tap" || name == "swipe") {
                     val x = if (name == "tap") a.getInt("x") else a.getInt("x1")
                     val y = if (name == "tap") a.getInt("y") else a.getInt("y1")
-                    if (phone.targetAt(x, y) != req.target) return ToolResult("refused: the screen changed while waiting; nothing was done", isError = true)
-                } else if (name == "type" && phone.focusedField() != req.target) {
+                    if (!settles { phone.targetAt(x, y) == req.target }) return ToolResult("refused: the screen changed while waiting; nothing was done", isError = true)
+                } else if (name == "type" && !settles { phone.focusedField() == req.target }) {
                     return ToolResult("refused: the focused field changed while waiting; nothing was done", isError = true)
                 }
             }
         }
         return execute(name, a)
+    }
+
+    // The shade animates away asynchronously, so the first re-read can still see the system UI; only a persistent mismatch means the screen changed.
+    private fun settles(same: () -> Boolean): Boolean {
+        repeat(6) { if (same()) return true; Thread.sleep(300) }
+        return same()
     }
 
     private fun execute(name: String, a: JSONObject): ToolResult = when (name) {

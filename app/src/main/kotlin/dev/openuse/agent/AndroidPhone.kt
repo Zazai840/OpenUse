@@ -55,34 +55,42 @@ class AndroidPhone(private val svc: AgentAccessibilityService) : Phone {
             if (!b.contains(x, y)) continue
             val root = w.root ?: return Target(null, emptyList())
             val pkg = root.packageName?.toString()
-            val hit = deepest(root, x, y) ?: return Target(pkg, emptyList())
-            return Target(pkg, labelsFor(hit), hit.isPassword)
+            val hits = mutableListOf<AccessibilityNodeInfo>().also { hitsAt(root, x, y, it) }
+            if (hits.isEmpty()) return Target(pkg, emptyList())
+            return Target(pkg, hits.flatMap(::labelsFor).distinct().take(40), hits.any { it.isPassword })
         }
         return null
     }
 
-    private fun deepest(n: AccessibilityNodeInfo, x: Int, y: Int): AccessibilityNodeInfo? {
-        val r = Rect().also(n::getBoundsInScreen)
-        if (!r.contains(x, y)) return null
-        for (i in 0 until n.childCount) n.getChild(i)?.let { c -> if (c.isVisibleToUser) deepest(c, x, y)?.let { return it } }
-        return n
+    // Every deepest node under the point, not just the first: sibling views overlap (a full-screen
+    // container beside the real button), and the order the tree lists them in does not say which is on top.
+    private fun hitsAt(n: AccessibilityNodeInfo, x: Int, y: Int, out: MutableList<AccessibilityNodeInfo>) {
+        if (!Rect().also(n::getBoundsInScreen).contains(x, y)) return
+        val before = out.size
+        for (i in 0 until n.childCount) n.getChild(i)?.let { c -> if (c.isVisibleToUser) hitsAt(c, x, y, out) }
+        if (out.size == before) out.add(n)
     }
 
     // A tap lands on the nearest clickable ancestor, whose subtree holds the button's visible label.
+    // With no clickable ancestor the point's own labels are all there is; walking a bare container's subtree would flag unrelated buttons.
     private fun labelsFor(hit: AccessibilityNodeInfo): List<String> {
-        var n = hit
-        repeat(6) { if (!n.isClickable) n = n.parent ?: return@repeat }
+        var n: AccessibilityNodeInfo? = hit
+        repeat(6) { if (n?.isClickable == false) n = n?.parent }
+        val button = n?.takeIf { it.isClickable }
         val out = mutableListOf<String>()
         fun walk(x: AccessibilityNodeInfo, d: Int) {
             listOfNotNull(x.text?.toString(), x.contentDescription?.toString(), x.viewIdResourceName).forEach(out::add)
             if (d < 4) for (i in 0 until x.childCount) x.getChild(i)?.let { walk(it, d + 1) }
         }
-        walk(n, 0)
+        if (button != null) walk(button, 0) else walk(hit, 4)
         return out.take(20)
     }
 
+    // Asked of the active app window: with the soft keyboard up, the keyboard's own window reports input focus.
+    private fun focusedInput() = svc.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+
     override fun focusedField(): Target? {
-        val n = svc.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return null
+        val n = focusedInput() ?: return null
         // The field's current text is left out: typing "send" must not make the next call a send.
         val current = if (n.isShowingHintText) "" else n.text?.toString().orEmpty()
         return Target(n.packageName?.toString(), listOfNotNull(n.hintText?.toString(), n.contentDescription?.toString(), n.viewIdResourceName), n.isPassword, current)
@@ -105,7 +113,7 @@ class AndroidPhone(private val svc: AgentAccessibilityService) : Phone {
     }
 
     override fun type(text: String): Boolean {
-        val n = svc.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        val n = focusedInput() ?: return false
         val current = if (n.isShowingHintText) "" else n.text?.toString().orEmpty()
         val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, current + text) }
         return n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
