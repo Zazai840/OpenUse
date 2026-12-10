@@ -16,16 +16,18 @@ class ToolsTest {
 
     private class FakePhone : Phone {
         val done = mutableListOf<String>()
+        val typedOver = mutableListOf<String>()
+        var field = Target("com.google.android.apps.messaging", listOf("Text message"))
         var sendButton = Target("com.google.android.apps.messaging", listOf("Send"))
         var onTargetCall: (() -> Unit)? = null
         override fun foreground() = "com.google.android.apps.messaging"
         override fun observe() = "window"
         override fun screenshot() = Screenshot(byteArrayOf(1, 2, 3), 10, 20)
         override fun targetAt(x: Int, y: Int): Target { onTargetCall?.invoke(); return sendButton }
-        override fun focusedField() = Target("com.google.android.apps.messaging", listOf("Text message"))
+        override fun focusedField() = field
         override fun tap(x: Int, y: Int) = true.also { done += "tap $x,$y" }
         override fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, ms: Long) = true.also { done += "swipe" }
-        override fun type(text: String) = true.also { done += "type" }
+        override fun type(text: String, expectedCurrent: String) = true.also { done += "type"; typedOver += expectedCurrent }
         override fun dismissShade() { done += "dismiss" }
         override fun back() = true.also { done += "back" }
         override fun home() = true.also { done += "home" }
@@ -101,6 +103,17 @@ class ToolsTest {
         assertTrue(r.isError)
         assertEquals(emptyList<String>(), phone.done)
         assertEquals("refuse", JSONObject(log.single()).getString("decision"))
+    }
+
+    // Source: live proof: a read of the field right after a write lagged, so the gate and the write could disagree about what the field held.
+    @Test fun typeIsToldWhichFieldTextTheGateJudged() {
+        phone.field = Target(messages, listOf("Text message"), current = "tel")
+        val r = tools().call("type", args("{\"text\":\":112\"}"))
+        assertTrue(r.isError)
+        assertEquals(emptyList<String>(), phone.done)
+        phone.field = Target(messages, listOf("Text message"), current = "hello")
+        assertFalse(tools().call("type", args("{\"text\":\" there\"}")).isError)
+        assertEquals(listOf("hello"), phone.typedOver)
     }
 
     @Test fun typedTextIsLoggedAsLengthOnly() {

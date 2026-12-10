@@ -12,7 +12,8 @@ interface Phone {
     fun focusedField(): Target?
     fun tap(x: Int, y: Int): Boolean
     fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, ms: Long): Boolean
-    fun type(text: String): Boolean
+    // expectedCurrent is the field text the gate judged; the write must refuse if the field no longer holds it.
+    fun type(text: String, expectedCurrent: String): Boolean
     fun dismissShade()
     fun back(): Boolean
     fun home(): Boolean
@@ -115,7 +116,7 @@ class Tools(
                 }
             }
         }
-        return execute(name, a)
+        return execute(name, a, req.target?.current.orEmpty())
     }
 
     // The shade animates away asynchronously, so the first re-read can still see the system UI; only a persistent mismatch means the screen changed.
@@ -124,12 +125,12 @@ class Tools(
         return same()
     }
 
-    private fun execute(name: String, a: JSONObject): ToolResult = when (name) {
+    private fun execute(name: String, a: JSONObject, expectedCurrent: String): ToolResult = when (name) {
         "observe_screen" -> ToolResult(phone.observe())
         "screenshot" -> phone.screenshot()?.let { ToolResult("screenshot ${it.width}x${it.height}", image = it) } ?: ToolResult("screenshot failed", true)
         "tap" -> done(phone.tap(a.getInt("x"), a.getInt("y")), "tapped")
         "swipe" -> done(phone.swipe(a.getInt("x1"), a.getInt("y1"), a.getInt("x2"), a.getInt("y2"), a.optLong("durationMs", 300)), "swiped")
-        "type" -> done(phone.type(a.getString("text")), "typed")
+        "type" -> done(phone.type(a.getString("text"), expectedCurrent), "typed")
         "back" -> done(phone.back(), "back")
         "home" -> done(phone.home(), "home")
         "open_app" -> done(phone.openApp(a.getString("package"), a.optString("url").ifEmpty { null }), "opened")

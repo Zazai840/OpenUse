@@ -113,9 +113,11 @@ class AndroidPhone(private val svc: AgentAccessibilityService) : Phone {
         return posted && done.await(ms + 3000, TimeUnit.MILLISECONDS) && ok
     }
 
-    override fun type(text: String): Boolean {
+    override fun type(text: String, expectedCurrent: String): Boolean {
         val n = focusedInput() ?: return false
         val current = if (n.isShowingHintText) "" else n.text?.toString().orEmpty()
+        // Reads right after a write can lag; without this check the gate's read and this one could differ and the written text escape the URL check.
+        if (current != expectedCurrent) return false
         val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, current + text) }
         return n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
