@@ -72,6 +72,17 @@ class ToolsTest {
         assertEquals(listOf("dismiss"), phone.done)
     }
 
+    // Source: live proof on the emulator: approving from the shade left the shade on screen for a moment, so the first re-read saw the system UI.
+    @Test fun approvalSurvivesTheShadeStillAnimatingAway() {
+        approve = true
+        var calls = 0
+        val send = phone.sendButton
+        phone.onTargetCall = { phone.sendButton = if (++calls == 2) Target("com.android.systemui", listOf("Approve")) else send }
+        val r = tools().call("tap", args("{\"x\":900,\"y\":2200}"))
+        assertFalse(r.isError)
+        assertEquals(listOf("dismiss", "tap 900,2200"), phone.done)
+    }
+
     @Test fun theApprovalNamesTheButtonNotItsViewId() {
         phone.sendButton = Target(messages, listOf("$messages:id/send_message_button", "Send"))
         tools().call("tap", args("""{"x":1,"y":2}"""))

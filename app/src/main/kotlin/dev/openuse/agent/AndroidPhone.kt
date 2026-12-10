@@ -57,7 +57,7 @@ class AndroidPhone(private val svc: AgentAccessibilityService) : Phone {
             val pkg = root.packageName?.toString()
             val hits = mutableListOf<AccessibilityNodeInfo>().also { hitsAt(root, x, y, it) }
             if (hits.isEmpty()) return Target(pkg, emptyList())
-            return Target(pkg, hits.flatMap(::labelsFor).distinct().take(40), hits.any { it.isPassword })
+            return Target(pkg, hits.flatMap(::labelsFor).distinct(), hits.any { it.isPassword })
         }
         return null
     }
@@ -71,6 +71,7 @@ class AndroidPhone(private val svc: AgentAccessibilityService) : Phone {
         if (out.size == before) out.add(n)
     }
 
+    // Never truncated: the gate classifies every label, and a full-screen container listed first would push the real button's label out of a cap.
     // A tap lands on the nearest clickable ancestor, whose subtree holds the button's visible label.
     // With no clickable ancestor the point's own labels are all there is; walking a bare container's subtree would flag unrelated buttons.
     private fun labelsFor(hit: AccessibilityNodeInfo): List<String> {
@@ -83,7 +84,7 @@ class AndroidPhone(private val svc: AgentAccessibilityService) : Phone {
             if (d < 4) for (i in 0 until x.childCount) x.getChild(i)?.let { walk(it, d + 1) }
         }
         if (button != null) walk(button, 0) else walk(hit, 4)
-        return out.take(20)
+        return out
     }
 
     // Asked of the active app window: with the soft keyboard up, the keyboard's own window reports input focus.
