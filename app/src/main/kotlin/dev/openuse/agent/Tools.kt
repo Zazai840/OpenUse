@@ -125,13 +125,14 @@ class Tools(
 
     private fun stamp(s: String): Long = LocalDateTime.parse(s.trim()).atZone(zone).toInstant().toEpochMilli()
     private fun iso(ms: Long): String = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm").format(java.time.Instant.ofEpochMilli(ms).atZone(zone))
-    private fun clean(s: String, max: Int = 100) = Gate.oneLine(s).replace('\t', ' ').trim().take(max)
+    private fun clean(s: String, max: Int = 100) = cleanText(s, max)
 
     private fun plan(name: String, a: JSONObject, entry: JSONObject, rules: Rules): ToolResult {
         entry.put("app", "calendar")
         if (name == "calendar_events") {
             val from = stamp(a.getString("from")); val to = stamp(a.getString("to"))
             if (to <= from || to - from > 31 * DAY) return ToolResult("the range must be 1 minute to 31 days", true)
+            if (Gate.decide(GateRequest(name), rules) != Verdict.Allow) return ToolResult("refused", true)
             entry.put("decision", "allow")
             return ToolResult(planner.events(from, to).take(100).joinToString("\n") { listOf(it.id, clean(it.title), iso(it.start), iso(it.end), it.guests.joinToString(",")).joinToString("\t") }.ifEmpty { "no events" })
         }
@@ -174,7 +175,7 @@ class Tools(
             "calendar_add" -> PlanAction("delete", planner.insert(act.title, act.start, act.end, act.guests), act.title, expectStart = act.start, expectEnd = act.end)
             "calendar_move" -> PlanAction("move", act.id, act.title, act.expectStart, act.expectEnd, expectStart = act.start, expectEnd = act.end)
             "set_alarm" -> PlanAction("dismiss_alarm", label = act.label)
-            "cancel_alarm" -> PlanAction("set_alarm", hour = act.hour, minute = act.minute, label = "OpenUse")
+            "cancel_alarm" -> PlanAction("set_alarm", hour = act.hour, minute = act.minute, label = alarmLabel(a))
             else -> null
         }
         if (name != "calendar_add") PlanRunner.run(planner, act)?.let { return ToolResult("not done: $it", true) }
@@ -183,7 +184,9 @@ class Tools(
     }
 
     private fun time(s: String): LocalTime = LocalTime.parse(s.trim())
-    private fun alarmLabel(a: JSONObject) = "OpenUse" + a.optString("label").let { if (it.isBlank()) "" else " " + clean(it, 40) }
+    // Unique per alarm, so an Undo dismisses exactly the alarm OpenUse set and never another one that shares a label.
+    private fun alarmLabel(a: JSONObject) = "OpenUse" + a.optString("label").let { if (it.isBlank()) "" else " " + clean(it, 40) } + " " + (now() + seq++).toString(36).takeLast(6)
+    private var seq = 0L
 
     private fun run(name: String, a: JSONObject, entry: JSONObject): ToolResult {
         val rules = rules()

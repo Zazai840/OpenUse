@@ -154,9 +154,10 @@ class MainActivity : Activity() {
             inboxBox.addView(TextView(this).apply { text = if (pending.size == 1) "1 waiting" else "${pending.size} waiting"; textSize = 14f; setTextColor(mutedColor()) })
             card(pending.first())
         }
+        // Undo is offered only where the phone can reverse it: nothing reads an agent-asked undo for calendar and clock items.
         for (item in inbox.all().filter { it.status == Status.DONE }) {
             inboxBox.addView(TextView(this).apply { text = "Done: ${item.preview}"; textSize = 14f; setTextColor(primaryColor()); setPadding(0, dp(12), 0, 0) })
-            inboxBox.addView(Button(this).apply { text = "Undo"; isAllCaps = false; minHeight = dp(48); setOnClickListener { inbox.undo(item.id) } })
+            if (item.kind != "calendar" || item.undo != null) inboxBox.addView(Button(this).apply { text = "Undo"; isAllCaps = false; minHeight = dp(48); setOnClickListener { inbox.undo(item.id) } })
         }
         recentlyHandled()
     }

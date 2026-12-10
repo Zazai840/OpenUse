@@ -83,6 +83,9 @@ data class PlanAction(
     }
 }
 
+/** One line, no tabs, trimmed and capped: how an event title is shown to agents and the owner, and so what a stored action holds. */
+fun cleanText(s: String, max: Int = 100) = Gate.oneLine(s).replace('\t', ' ').trim().take(max)
+
 object PlanRunner {
     /** Null when done, else why it could not be. */
     fun run(p: Planner, a: PlanAction): String? = try {
@@ -101,6 +104,6 @@ object PlanRunner {
     private fun changed(p: Planner, a: PlanAction): String? {
         val e = p.event(a.id) ?: return "that event is gone"
         if (e.recurring || e.allDay) return "repeating and all-day events are not changed by the agent"
-        return if (e.title != a.title || e.start != a.expectStart || e.end != a.expectEnd) "the event changed since it was read" else null
+        return if (cleanText(e.title) != a.title || e.start != a.expectStart || e.end != a.expectEnd) "the event changed since it was read" else null
     }
 }

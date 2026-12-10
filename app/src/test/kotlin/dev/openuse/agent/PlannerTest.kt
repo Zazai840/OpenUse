@@ -36,7 +36,7 @@ class PlannerTest {
     private val planner = FakePlanner().apply { events[7] = CalEvent(7, "Lunch with Sam", at("2026-12-11T12:00"), at("2026-12-11T13:00")) }
     private val file = java.io.File.createTempFile("inbox", ".json").also { it.deleteOnExit() }
     private val inbox = Inbox(file, { }, planRunner = { PlanRunner.run(planner, it) })
-    private val tools = Tools(noPhone, { Rules() }, inbox, { }, planner = planner, zone = zone)
+    private val tools = Tools(noPhone, { Rules() }, inbox, { }, now = { 1_700_000_000_000L }, planner = planner, zone = zone)
     private fun call(name: String, json: String) = tools.call(name, JSONObject(json))
     private val lunch get() = planner.events.getValue(7)
 
@@ -131,19 +131,39 @@ class PlannerTest {
 
     @Test fun alarmsAndTimersGoThroughTheClockAndUndoUsesTheLabelOnlyOpenUseSet() {
         assertTrue(call("set_alarm", """{"time":"07:30","label":"Gym"}""").text.startsWith("done and shown"))
-        assertEquals(listOf("set 07:30 OpenUse Gym"), planner.clock)
+        val gym = Regex("""set 07:30 (OpenUse Gym [0-9a-z]{1,6})""").matchEntire(planner.clock.single())!!.groupValues[1]
         assertEquals("Set an alarm for 07:30.", inbox.all().single().preview)
         assertTrue(inbox.undo(1))
-        assertEquals("dismiss label OpenUse Gym", planner.clock.last())
+        assertEquals("dismiss label $gym", planner.clock.last())
         call("set_timer", """{"seconds":300}""")
-        assertEquals("timer 300 OpenUse", planner.clock.last())
+        assertTrue(planner.clock.last(), Regex("""timer 300 OpenUse [0-9a-z]{1,6}""").matches(planner.clock.last()))
         assertEquals("Started a timer for 5 min 0 s.", inbox.all().last().preview)
         call("cancel_alarm", """{"time":"06:00"}""")
         assertEquals("dismiss 06:00", planner.clock.last())
         assertTrue(inbox.undo(3))
-        assertEquals("set 06:00 OpenUse", planner.clock.last())
+        assertTrue(planner.clock.last(), Regex("""set 06:00 OpenUse [0-9a-z]{1,6}""").matches(planner.clock.last()))
+        call("set_alarm", """{"time":"07:30","label":"Gym"}""")
+        val labels = planner.clock.filter { it.startsWith("set ") }.map { it.substringAfter(" ").substringAfter(" ") }
+        assertEquals("two alarms must never share a label", labels.size, labels.toSet().size)
         assertTrue(call("set_alarm", """{"time":"25:00"}""").isError)
         assertTrue(call("set_timer", """{"seconds":0}""").isError)
+    }
+
+    // Source: review finding: the stored title is cleaned (one line, trimmed, 100 characters), so the re-read check must clean the provider's title the same way.
+    @Test fun anEventWithALongOrMultiLineTitleCanStillBeMovedAndUndone() {
+        val title = " Planning\nsession " + "x".repeat(120)
+        planner.events[7] = lunch.copy(title = title)
+        assertTrue(call("calendar_move", """{"id":7,"start":"2026-12-11T14:00","end":"2026-12-11T15:00"}""").text.startsWith("done and shown"))
+        assertEquals(at("2026-12-11T14:00"), lunch.start)
+        assertTrue(inbox.undo(1))
+        assertEquals(at("2026-12-11T12:00"), lunch.start)
+        assertEquals(Status.UNDONE, inbox.all().single().status)
+    }
+
+    // Source: review finding: an item with no phone-run undo (a timer) must not offer an Undo the agent never reads.
+    @Test fun aTimerRecordsNoPhoneRunUndoSoTheInboxCanHideTheButton() {
+        call("set_timer", """{"seconds":60}""")
+        assertEquals(null, inbox.all().single().undo)
     }
 
     @Test fun aClockWithNoAppIsReportedAndRecordsNothing() {

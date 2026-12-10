@@ -26,10 +26,12 @@ class AndroidPlanner(private val ctx: Context) : Planner {
 
     override fun events(from: Long, to: Long): List<CalEvent> {
         need()
-        val cols = arrayOf(CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.END)
-        return CalendarContract.Instances.query(resolver, cols, from, to)?.use { c ->
-            generateSequence { if (c.moveToNext()) c.getLong(0) else null }.toList().distinct().take(100)
-        }.orEmpty().mapNotNull { id -> event(id) }.filter { it.end > from && it.start < to }.sortedBy { it.start }
+        val cols = arrayOf(CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.BEGIN, CalendarContract.Instances.END)
+        // Instances carries each occurrence's own times; the Events row of a repeating event only has the series' first start.
+        val rows = CalendarContract.Instances.query(resolver, cols, from, to)?.use { c ->
+            generateSequence { if (c.moveToNext()) Triple(c.getLong(0), c.getLong(1), c.getLong(2)) else null }.take(100).toList()
+        }.orEmpty()
+        return rows.mapNotNull { (id, begin, end) -> event(id)?.copy(start = begin, end = end) }.sortedBy { it.start }
     }
 
     override fun event(id: Long): CalEvent? {
