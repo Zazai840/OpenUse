@@ -6,6 +6,7 @@ import android.graphics.Color
 import java.io.File
 
 /** Text colours that keep AA contrast on the theme's own background in light and dark. */
+fun Context.primaryColor(): Int = obtainStyledAttributes(intArrayOf(android.R.attr.textColorPrimary)).use { it.getColorStateList(0)!!.defaultColor }
 fun Context.mutedColor(): Int = obtainStyledAttributes(intArrayOf(android.R.attr.textColorSecondary)).use { it.getColorStateList(0)!!.defaultColor }
 private fun Context.night() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 fun Context.errorColor(): Int = if (night()) Color.rgb(0xFF, 0x8A, 0x80) else Color.rgb(0xB7, 0x1C, 0x1C)

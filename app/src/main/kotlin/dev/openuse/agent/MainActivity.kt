@@ -55,7 +55,7 @@ class MainActivity : Activity() {
             setOnClickListener { startActivity(Intent(this@MainActivity, ReportActivity::class.java)) }
         }
         inboxBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        field = EditText(this).apply { hint = "What should your phone do?"; setSingleLine(true); imeOptions = EditorInfo.IME_ACTION_SEND; minHeight = dp(48) }
+        field = EditText(this).apply { hint = "Ask your phone"; setSingleLine(true); imeOptions = EditorInfo.IME_ACTION_SEND; minHeight = dp(48) }
         speaker = Speaker(this, { field.setText(it) }, { progress.text = it })
         val send = { if (TaskRunner.start(this, field.text.toString())) field.setText("") }
         field.setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_SEND) { send(); true } else false }
@@ -136,7 +136,7 @@ class MainActivity : Activity() {
         progress.text = TaskRunner.lines.takeLast(4).joinToString("\n")
         heldBox.removeAllViews()
         TaskRunner.heldText(this)?.let { held ->
-            heldBox.addView(TextView(this).apply { text = "Held until the Mac is back: ${held.take(80)}"; textSize = 14f; setPadding(0, dp(8), 0, 0) })
+            heldBox.addView(TextView(this).apply { text = "Held until the Mac is back: ${held.take(80)}"; textSize = 14f; setTextColor(primaryColor()); setPadding(0, dp(8), 0, 0) })
             heldBox.addView(Button(this).apply { text = "Cancel"; isAllCaps = false; minHeight = dp(48); setOnClickListener { TaskRunner.cancelHeld(this@MainActivity) } })
         }
     }
@@ -145,13 +145,13 @@ class MainActivity : Activity() {
         inboxBox.removeAllViews()
         val pending = Home.order(inbox.pending())
         if (pending.isEmpty()) {
-            inboxBox.addView(TextView(this).apply { text = "Nothing is waiting for you."; textSize = 18f; setTextColor(mutedColor()); setPadding(0, dp(24), 0, dp(8)) })
+            inboxBox.addView(TextView(this).apply { text = "Nothing is waiting for you."; textSize = 18f; setTextColor(primaryColor()); setTextColor(mutedColor()); setPadding(0, dp(24), 0, dp(8)) })
         } else {
             inboxBox.addView(TextView(this).apply { text = if (pending.size == 1) "1 waiting" else "${pending.size} waiting"; textSize = 14f; setTextColor(mutedColor()) })
             card(pending.first())
         }
         for (item in inbox.all().filter { it.status == Status.DONE }) {
-            inboxBox.addView(TextView(this).apply { text = "Done: ${item.preview}"; textSize = 14f; setPadding(0, dp(12), 0, 0) })
+            inboxBox.addView(TextView(this).apply { text = "Done: ${item.preview}"; textSize = 14f; setTextColor(primaryColor()); setPadding(0, dp(12), 0, 0) })
             inboxBox.addView(Button(this).apply { text = "Undo"; isAllCaps = false; minHeight = dp(48); setOnClickListener { inbox.undo(item.id) } })
         }
         recentlyHandled()
@@ -173,9 +173,9 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(16)); background = tint
             val urgent = item.expiresAt?.let { "Urgent, lapses ${DateUtils.getRelativeTimeSpanString(it)}" }
             if (urgent != null) addView(TextView(this@MainActivity).apply { text = urgent; textSize = 14f; setTextColor(errorColor()) })
-            addView(TextView(this@MainActivity).apply { text = item.label; textSize = 20f; setPadding(0, dp(4), 0, 0) })
+            addView(TextView(this@MainActivity).apply { text = item.label; textSize = 20f; setTextColor(primaryColor()); setPadding(0, dp(4), 0, 0) })
             addView(TextView(this@MainActivity).apply { text = "${item.kind} · ${item.app}"; textSize = 14f; setTextColor(mutedColor()) })
-            if (item.preview.isNotEmpty()) addView(TextView(this@MainActivity).apply { text = item.preview; textSize = 16f; setPadding(0, dp(12), 0, 0) })
+            if (item.preview.isNotEmpty()) addView(TextView(this@MainActivity).apply { text = item.preview; textSize = 16f; setTextColor(primaryColor()); setPadding(0, dp(12), 0, 0) })
             addView(TextView(this@MainActivity).apply { text = "Swipe right to approve, left to deny"; textSize = 12f; setTextColor(mutedColor()); setPadding(0, dp(12), 0, 0) })
         }
         body.setOnTouchListener(swipeListener(body, tint, item))
