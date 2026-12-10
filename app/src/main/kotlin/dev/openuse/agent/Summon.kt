@@ -87,7 +87,7 @@ class OpenUseSessionService : VoiceInteractionSessionService() {
 class PanelActivity : Activity() {
     private lateinit var field: EditText
     private lateinit var log: TextView
-    private var recognizer: SpeechRecognizer? = null
+    private lateinit var speaker: Speaker
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -95,7 +95,8 @@ class PanelActivity : Activity() {
         log = TextView(this).apply { textSize = 16f; setPadding(0, 32, 0, 0) }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         fun choice(label: String, onClick: () -> Unit) = row.addView(Button(this).apply { text = label; isAllCaps = false; setOnClickListener { onClick() } }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        choice("Speak") { listen() }
+        speaker = Speaker(this, { field.setText(it) }, { log.text = it })
+        choice("Speak") { speaker.listen() }
         choice("Send") { if (TaskRunner.start(this, field.text.toString())) field.setText("") }
         setContentView(ScrollView(this).apply {
             addView(LinearLayout(this@PanelActivity).apply {
@@ -108,32 +109,10 @@ class PanelActivity : Activity() {
 
     override fun onResume() { super.onResume(); TaskRunner.onChange = { runOnUiThread { render() } }; render() }
     override fun onPause() { TaskRunner.onChange = null; super.onPause() }
-    override fun onDestroy() { recognizer?.destroy(); super.onDestroy() }
+    override fun onDestroy() { speaker.destroy(); super.onDestroy() }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) = speaker.onPermission(grantResults)
 
     private fun render() { log.text = TaskRunner.lines.joinToString("\n") }
 
-    private fun listen() {
-        // On-device only: what the owner says is not sent to a speech service.
-        if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) { log.text = "On-device speech recognition is not available on this phone. Type instead."; return }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1); return }
-        recognizer?.destroy()
-        recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).also { r ->
-            r.setRecognitionListener(object : RecognitionListener {
-                override fun onResults(results: Bundle?) { results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let(field::setText) }
-                override fun onError(error: Int) { log.text = "Could not hear that (speech error $error). Type instead." }
-                override fun onReadyForSpeech(params: Bundle?) { log.text = "Listening…" }
-                override fun onBeginningOfSpeech() = Unit
-                override fun onRmsChanged(rmsdB: Float) = Unit
-                override fun onBufferReceived(buffer: ByteArray?) = Unit
-                override fun onEndOfSpeech() = Unit
-                override fun onPartialResults(partialResults: Bundle?) = Unit
-                override fun onEvent(eventType: Int, params: Bundle?) = Unit
-            })
-            r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true))
-        }
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) listen() else log.text = "Without the microphone permission, type instead."
-    }
 }

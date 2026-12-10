@@ -42,6 +42,7 @@ class MainActivity : Activity() {
     private lateinit var appList: ListView
     private var apps = emptyList<AppEntry>()
     private var shown = emptyList<AppEntry>()
+    private lateinit var speaker: Speaker
     private lateinit var flings: GestureDetector
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -50,22 +51,24 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         inbox = InboxHolder.get(this)
         warning = TextView(this).apply {
-            textSize = 14f; setTextColor(Color.rgb(0xC6, 0x28, 0x28)); setPadding(0, dp(12), 0, dp(12)); minHeight = dp(48); gravity = Gravity.CENTER_VERTICAL
+            textSize = 14f; setTextColor(errorColor()); setPadding(0, dp(12), 0, dp(12)); minHeight = dp(48); gravity = Gravity.CENTER_VERTICAL
             setOnClickListener { startActivity(Intent(this@MainActivity, ReportActivity::class.java)) }
         }
         inboxBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         field = EditText(this).apply { hint = "What should your phone do?"; setSingleLine(true); imeOptions = EditorInfo.IME_ACTION_SEND; minHeight = dp(48) }
+        speaker = Speaker(this, { field.setText(it) }, { progress.text = it })
         val send = { if (TaskRunner.start(this, field.text.toString())) field.setText("") }
         field.setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_SEND) { send(); true } else false }
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(24), 0, 0)
             addView(field, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(Button(this@MainActivity).apply { text = "Speak"; isAllCaps = false; minHeight = dp(48); setOnClickListener { speaker.listen() } })
             addView(Button(this@MainActivity).apply { text = "Send"; isAllCaps = false; minHeight = dp(48); setOnClickListener { send() } })
         }
-        progress = TextView(this).apply { textSize = 14f; setPadding(0, dp(8), 0, 0); setTextColor(Color.GRAY) }
+        progress = TextView(this).apply { textSize = 14f; setPadding(0, dp(8), 0, 0); setTextColor(mutedColor()) }
         heldBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val appsLink = TextView(this).apply {
-            text = "Apps  ▴  swipe up"; textSize = 16f; gravity = Gravity.CENTER; minHeight = dp(56); setTextColor(Color.GRAY)
+            text = "Apps  ▴  swipe up"; textSize = 16f; gravity = Gravity.CENTER; minHeight = dp(56); setTextColor(mutedColor())
             setOnClickListener { openDrawer() }
         }
         val column = LinearLayout(this).apply {
@@ -116,6 +119,10 @@ class MainActivity : Activity() {
     }
 
     // Pressing Home while the drawer is open comes here, not to onCreate.
+    override fun onDestroy() { speaker.destroy(); super.onDestroy() }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) = speaker.onPermission(grantResults)
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         closeDrawer()
@@ -138,15 +145,26 @@ class MainActivity : Activity() {
         inboxBox.removeAllViews()
         val pending = Home.order(inbox.pending())
         if (pending.isEmpty()) {
-            inboxBox.addView(TextView(this).apply { text = "Nothing is waiting for you."; textSize = 18f; setTextColor(Color.GRAY); setPadding(0, dp(24), 0, dp(8)) })
+            inboxBox.addView(TextView(this).apply { text = "Nothing is waiting for you."; textSize = 18f; setTextColor(mutedColor()); setPadding(0, dp(24), 0, dp(8)) })
         } else {
-            inboxBox.addView(TextView(this).apply { text = if (pending.size == 1) "1 waiting" else "${pending.size} waiting"; textSize = 14f; setTextColor(Color.GRAY) })
+            inboxBox.addView(TextView(this).apply { text = if (pending.size == 1) "1 waiting" else "${pending.size} waiting"; textSize = 14f; setTextColor(mutedColor()) })
             card(pending.first())
         }
         for (item in inbox.all().filter { it.status == Status.DONE }) {
             inboxBox.addView(TextView(this).apply { text = "Done: ${item.preview}"; textSize = 14f; setPadding(0, dp(12), 0, 0) })
             inboxBox.addView(Button(this).apply { text = "Undo"; isAllCaps = false; minHeight = dp(48); setOnClickListener { inbox.undo(item.id) } })
         }
+        recentlyHandled()
+    }
+
+    private fun recentlyHandled() {
+        val recent = inbox.all().filter { it.status !in setOf(Status.PENDING, Status.DONE) }.sortedByDescending { it.resolvedAt ?: it.createdAt }.take(5)
+        if (recent.isEmpty()) return
+        inboxBox.addView(TextView(this).apply { text = "Recently handled"; textSize = 14f; setTextColor(mutedColor()); setPadding(0, dp(16), 0, 0) })
+        for (item in recent) inboxBox.addView(TextView(this).apply {
+            text = "${item.status.name.lowercase().replace('_', ' ')} · ${item.label.ifEmpty { item.kind }}${if (item.preview.isNotEmpty()) " · " + item.preview.take(60) else ""}"
+            textSize = 14f; setTextColor(mutedColor()); setPadding(0, dp(4), 0, 0)
+        })
     }
 
     private fun card(item: Item) {
@@ -154,11 +172,11 @@ class MainActivity : Activity() {
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(16)); background = tint
             val urgent = item.expiresAt?.let { "Urgent, lapses ${DateUtils.getRelativeTimeSpanString(it)}" }
-            if (urgent != null) addView(TextView(this@MainActivity).apply { text = urgent; textSize = 14f; setTextColor(Color.rgb(0xC6, 0x28, 0x28)) })
+            if (urgent != null) addView(TextView(this@MainActivity).apply { text = urgent; textSize = 14f; setTextColor(errorColor()) })
             addView(TextView(this@MainActivity).apply { text = item.label; textSize = 20f; setPadding(0, dp(4), 0, 0) })
-            addView(TextView(this@MainActivity).apply { text = "${item.kind} · ${item.app}"; textSize = 14f; setTextColor(Color.GRAY) })
+            addView(TextView(this@MainActivity).apply { text = "${item.kind} · ${item.app}"; textSize = 14f; setTextColor(mutedColor()) })
             if (item.preview.isNotEmpty()) addView(TextView(this@MainActivity).apply { text = item.preview; textSize = 16f; setPadding(0, dp(12), 0, 0) })
-            addView(TextView(this@MainActivity).apply { text = "Swipe right to approve, left to deny"; textSize = 12f; setTextColor(Color.GRAY); setPadding(0, dp(12), 0, 0) })
+            addView(TextView(this@MainActivity).apply { text = "Swipe right to approve, left to deny"; textSize = 12f; setTextColor(mutedColor()); setPadding(0, dp(12), 0, 0) })
         }
         body.setOnTouchListener(swipeListener(body, tint, item))
         inboxBox.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })

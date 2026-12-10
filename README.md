@@ -2,7 +2,7 @@
 
 OpenUse is a planned open-source agent layer for stock Android. The idea comes from Omarchy, a setup script that turns a fresh Arch Linux install into a finished desktop. OpenUse aims to do the same for a phone: leave the phone's own software in place, and add a layer that lets an agent do things on it, under rules the owner writes.
 
-**Status: builds 1 (Phone joins), 2 (Agents drive it), 3 (Approval inbox), 4 (Tasks from the phone) and 5 (Home screen) are written; everything after them does not exist.** There is no release yet. Builds 1 and 2 have been run only on an Android 14 emulator (arm64), not on a real phone. Build 3 has unit tests only so far and has not run on a device. Build 4 has run on the emulator with a stand-in for Claude Code (see its section). Build 5 has run on the emulator with the same stand-in. Everything below that is not build 1 to 5 describes what the project is going to be. Where a point is unverified, this README says so.
+**Status: builds 1 (Phone joins), 2 (Agents drive it), 3 (Approval inbox), 4 (Tasks from the phone) and 5 (Home screen) are written; everything after them does not exist.** There is no release yet. Builds 1 and 2 have been run only on an Android 14 emulator (arm64), not on a real phone. Build 3 has unit tests only so far and has not run on a device. Build 4 has run on the emulator with a stand-in for Claude Code (see its section). Build 5 has unit tests; its emulator run is pending. Everything below that is not build 1 to 5 describes what the project is going to be. Where a point is unverified, this README says so.
 
 ## What it will be
 
@@ -106,11 +106,11 @@ OpenUse never uses anyone else's computer or model. Nothing in this repository n
 OpenUse is the phone's home app (`./setup.sh` grants the home role; the doctor checks it; Settings, Default apps, Home app switches back). From the top:
 
 - **The inbox, one item at a time.** The most urgent waiting approval fills the top, with "N waiting" above it. Swipe it right to approve it; swipe it left and a prompt asks "Deny this?" before anything is denied. Approve, Edit and Deny buttons do the same for anyone who cannot swipe. Done items with Undo sit under it. An agent cannot tap or swipe this window (the gate refuses `dev.openuse.agent`).
-- **The intent bar** under the inbox starts the Build 4 relay task and shows each tool Claude calls under it. If the Mac relay is off, the task is held, not run: the bar says so and shows Cancel, and the task is sent once the relay is back (the app checks every 15 seconds while it is running, and when it is opened). One task can be held at a time; a held task may run hours after you wrote it, so cancel it if it is stale.
+- **The intent bar** under the inbox (type, or Speak: on-device speech fills the field and never sends by itself) starts the Build 4 relay task and shows each tool Claude calls under it. If the Mac relay is off or unreachable, the task is held, not run: the bar says so and shows Cancel, and the task is sent once the relay is back (the app checks every 15 seconds while it is running, and when it is opened). One task can be held at a time; a held task may run hours after you wrote it, so cancel it if it is stale.
 - **Apps one swipe up:** swipe up, or tap "Apps", for every app A to Z with a search field. Back on the home screen does nothing; pressing Home with the apps open closes them.
 - A one-line warning above the inbox appears only when a setup check fails; tapping it opens the doctor report.
 
-Not built: widgets, wallpaper, folders, a clock, speaking into the bar (the panel still has Speak), versions A and C of the plan, and a way to keep tasks from the Mac after the app is force-stopped. Not verified: a real phone, and third-party launcher quirks with Recents on other Android versions.
+Not built: widgets, wallpaper, folders, a clock, other layouts for the inbox (a list, a count first), and a way to keep tasks from the Mac after the app is force-stopped. Not verified: a real phone, and third-party launcher quirks with Recents on other Android versions.
 
 ## Where this is going
 
@@ -171,7 +171,7 @@ Approach: use on-device Android APIs first (calendar, contacts, alarms, media, H
 1. This roadmap.
 2. Builds 1 and 2, as described above.
 3. The approval inbox (Build 3, written; device run pending).
-4. Tasks from the phone (Build 4, written; emulator run with a stand-in for Claude Code), then the home screen above.
+4. Tasks from the phone (Build 4, written; emulator run with a stand-in for Claude Code), then the home screen (Build 5, written).
 5. Task pack 1: messages, email, calendar and alarms, end to end through the inbox.
 6. Later packs: money and shopping, travel and health, then documents, home and work.
 
