@@ -66,9 +66,11 @@ class MainActivity : Activity() {
         text("${item.label} (${item.kind}, ${item.app})$urgent", 18f, top = 40)
         if (item.preview.isNotEmpty()) text(item.preview, 16f, top = 8)
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(Button(this).apply { text = "Approve"; setOnClickListener { inbox.approve(item.id) } })
-        row.addView(Button(this).apply { text = "Edit"; setOnClickListener { edit(item) } })
-        row.addView(Button(this).apply { text = "Deny"; setOnClickListener { inbox.deny(item.id) } })
+        // Equal shares of the row: wrapped content cut "Deny" in half on a narrow screen.
+        fun choice(label: String, onClick: () -> Unit) = row.addView(Button(this).apply { text = label; isAllCaps = false; setOnClickListener { onClick() } }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        choice("Approve") { inbox.approve(item.id) }
+        choice("Edit") { edit(item) }
+        choice("Deny") { inbox.deny(item.id) }
         list.addView(row)
     }
 
