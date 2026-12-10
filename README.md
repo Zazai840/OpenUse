@@ -2,7 +2,7 @@
 
 OpenUse is a planned open-source agent layer for stock Android. The idea comes from Omarchy, a setup script that turns a fresh Arch Linux install into a finished desktop. OpenUse aims to do the same for a phone: leave the phone's own software in place, and add a layer that lets an agent do things on it, under rules the owner writes.
 
-**Status: builds 1 (Phone joins), 2 (Agents drive it), 3 (Approval inbox), 4 (Tasks from the phone) 5 (Home screen) and 6 (part 1 of task pack 1: approvals the phone runs) are written; everything after them does not exist.** There is no release yet. Builds 1 and 2 have been run only on an Android 14 emulator (arm64), not on a real phone. Build 3 has unit tests only so far and has not run on a device. Build 4 has run on the emulator with a stand-in for Claude Code (see its section). Build 5 has unit tests and has run on the emulator with the same stand-in for Claude Code. Build 6 has unit tests only so far. Everything below that is not build 1 to 6 describes what the project is going to be. Where a point is unverified, this README says so.
+**Status: builds 1 (Phone joins), 2 (Agents drive it), 3 (Approval inbox), 4 (Tasks from the phone) 5 (Home screen), 6 (part 1 of task pack 1: approvals the phone runs) and 7 (part 3: message sweeps) are written; everything after them does not exist.** There is no release yet. Builds 1 and 2 have been run only on an Android 14 emulator (arm64), not on a real phone. Build 3 has unit tests only so far and has not run on a device. Build 4 has run on the emulator with a stand-in for Claude Code (see its section). Build 5 has unit tests and has run on the emulator with the same stand-in for Claude Code. Build 6 has unit tests only so far. Build 7 has unit tests and has run on the emulator with a stand-in for Claude Code. Everything below that is not build 1 to 7 describes what the project is going to be. Where a point is unverified, this README says so.
 
 ## What it will be
 
@@ -70,7 +70,7 @@ An action the gate asks about no longer waits for a notification answer. The too
 
 Two more tools: `record_done` shows the owner a reversible thing the agent already did, with an Undo button (Undo asks the agent, through `check_approval`, to reverse it), and the `expires_minutes` argument on a tap marks an item urgent.
 
-Items reach the owner in `batchTimes` (default `["08:00","18:00"]`, local time) as one "N items waiting" notification, using an inexact one-minute alarm window; nothing else notifies, so items parked between batches wait. An urgent item notifies at once and lapses unanswered after its time. The inbox is also the way to read waiting items at any time.
+Items reach the owner in `batchTimes` (default `["08:00","18:00"]`, local time) as one notification whose line says what waits, what was done and what the sweep skipped (Build 7), using an inexact one-minute alarm window; nothing else notifies, so items parked between batches wait. An urgent item notifies at once and lapses unanswered after its time. The inbox is also the way to read waiting items at any time.
 
 `standing` holds narrow rules, such as `{"kind":"send","who":"Sam"}` or `{"kind":"pay","who":"Acme","cap":20}`. A send runs unasked only if the named contact is in the chat's heading: the window title or a heading element of the app's own window, not an earlier message, a contact list or a field the agent typed in. Apps that show no readable heading never match a send rule and always park. A payment needs the payee anywhere in that window outside editable fields and every amount on screen, including typed ones, at or under the cap. Amounts are read beside £, $, € or GBP, USD, EUR written plainly (`£1,234.50`, `50 GBP`); any other format (`€1.234,56`, `50,00 €`, `$1 234`), or a screen the reader had to cut short, makes the rule not apply and the payment parks. Calls, deletes and log-ins cannot have a rule, and a rule that cannot be read is dropped. Sends made under a rule show in the inbox's recent list.
 
@@ -119,6 +119,14 @@ A parked item can carry a stored action. For a reply, Approve makes the phone se
 New tools: `read_notifications` now gives one tab-separated line per notification (key, package, title, text, `reply` or `no-reply`); `reply_notification(key, text)` is a send that parks; `find_contact(name)` returns display names only (never numbers) and needs the contacts permission that `./setup.sh` grants and the doctor checks. A `send` standing rule also covers a reply when the notification's sender is a saved contact whose name equals the rule's name (ignoring case): the app's own link from the notification to a contact is used, never the chat title, which a stranger can set in apps like Telegram. It never covers a group chat, and an app that links no contact always parks.
 
 Not verified: a real phone or real chat apps (a reply box can be missing or open the app instead); Gmail and email are later parts.
+
+### Build 7: Message sweeps (part 3 of task pack 1; emulator only)
+
+The notification listener notes each new message or email notification (category message or email, never a group summary or OpenUse's own), keeping only a count and an id, never a sender or text. Thirty minutes before each batch, if a message arrived since the last batch, the phone sends the Mac a sweep task (`Sweeps.PROMPT`, the pack 1 prompt): read the notifications and park a draft reply for each one-person message that has a reply box. Claude drives the phone only through the same gated tools, and the drafts wait in the inbox for the batch. Email is only counted for now; email handling is a later part.
+
+With the Mac off, the sweep is held like any task and runs when the relay is back; a sweep already held stands in for the next one, so only one is ever held. If another task blocks it, the sweep is skipped and the batch says so. The batch notification carries one line, for example `3 waiting · 1 done · 2 email for you · sweep held, Mac off`, and appears when any part of it is non-empty.
+
+Run on an Android 14 emulator with a stand-in for Claude Code: three SMS gave three parked drafts from one sweep, the batch said `3 waiting`, and with the relay off a later sweep was held, the batch said `3 waiting · sweep held, Mac off`, and it ran once the relay returned. The cost of a sweep to the owner's Claude Code plan is not measured. Not verified: real Claude Code, real chat apps, or email.
 
 ## Where this is going
 
