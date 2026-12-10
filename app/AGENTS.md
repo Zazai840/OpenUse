@@ -9,3 +9,4 @@ The agent app that runs on the phone: a Kotlin Android app (min SDK 33), install
 - Prove changes on the Android emulator, not a real phone: screenshots and the doctor report's output, before and after.
 - Never commit build output, `local.properties` or signing keys. Release signing is Careful.
 - Every MCP tool goes through `Gate.decide` before it touches the phone, and every call is logged. Ask verdicts park in the inbox (`Inbox.kt`); never add a path that blocks a call on the owner. A new tool must be added to the gate's tool sets, with a test in `GateTest`; unit tests run with `./gradlew :app:testDebugUnitTest`.
+- Tasks stated on the phone (`TaskRunner.kt`, `Summon.kt`) go to the Mac relay (`relay/AGENTS.md`); the app holds no model and no API key. Claude acts only through the MCP tools, so it never bypasses the gate. The relay token never goes in a log.

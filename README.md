@@ -2,7 +2,7 @@
 
 OpenUse is a planned open-source agent layer for stock Android. The idea comes from Omarchy, a setup script that turns a fresh Arch Linux install into a finished desktop. OpenUse aims to do the same for a phone: leave the phone's own software in place, and add a layer that lets an agent do things on it, under rules the owner writes.
 
-**Status: builds 1 (Phone joins), 2 (Agents drive it) and 3 (Approval inbox) are written; everything after them does not exist.** There is no release yet. Builds 1 and 2 have been run only on an Android 14 emulator (arm64), not on a real phone. Build 3 has unit tests only so far and has not run on a device. Everything below that is not build 1, 2 or 3 describes what the project is going to be. Where a point is unverified, this README says so.
+**Status: builds 1 (Phone joins), 2 (Agents drive it), 3 (Approval inbox) and 4 (Tasks from the phone) are written; everything after them does not exist.** There is no release yet. Builds 1 and 2 have been run only on an Android 14 emulator (arm64), not on a real phone. Build 3 has unit tests only so far and has not run on a device. Build 4 has run on the emulator with a stand-in for Claude Code (see its section). Everything below that is not build 1 to 4 describes what the project is going to be. Where a point is unverified, this README says so.
 
 ## What it will be
 
@@ -78,9 +78,20 @@ Not verified: a real phone, real messaging or shopping apps (a test app stood in
 
 Every park, approval, edit, denial, undo, expiry and standing-rule send is a `decision` line in the same log (`./setup.sh log`), without the draft text. Limits: an agent's preview of a checkout is its own claim, which is why it is labelled; a phone restart does not re-arm the batch alarm until the accessibility service reconnects.
 
+### Build 4: Tasks from the phone (emulator only)
+
+The owner states a task on the phone and Claude Code on the Mac does it through the build 2 tools, so the gate, the rules, the inbox and the log apply exactly as for any Mac agent. The phone holds no API key and no model; tasks run only while the Mac is on, connected over ADB, and running the relay.
+
+```sh
+./setup.sh relay    # keep it open: forwards the tools, gives the phone its relay token, runs relay/relay.py
+```
+
+Three ways to state a task: the assistant gesture (hold power or swipe from a corner; `./setup.sh` makes OpenUse the assistant, and the doctor checks it), a Quick Settings tile named Ask OpenUse, and a standing notification with a reply field. The first two open a panel to type in or speak into (Android's on-device speech recognition; the text is shown for the owner to send, never sent by itself). The panel and the notification show each tool Claude calls and its answer. A wake word is not offered: third-party apps cannot use Android's protected hotword service.
+
+Limits: at most 30 turns a task, one task at a time, and the cost is the owner's Claude Code plan. The relay token is the only secret on the phone side; the audit log records a task's length, not its words. Not verified: a real phone, on-device speech recognition on the emulator, and how well Claude drives real apps.
+
 ### Later
 
-- **Agent on the phone:** which model runs on the phone, and how the owner summons it. Not decided.
 - **Intent-bar launcher:** a home screen where the first thing is a bar for stating what you want, with apps second.
 
 ## Where this is going
@@ -142,7 +153,7 @@ Approach: use on-device Android APIs first (calendar, contacts, alarms, media, H
 1. This roadmap.
 2. Builds 1 and 2, as described above.
 3. The approval inbox (Build 3, written; device run pending).
-4. Agent on the phone (model and summon method, still undecided), then the home screen above.
+4. Tasks from the phone (Build 4, written; emulator run with a stand-in for Claude Code), then the home screen above.
 5. Task pack 1: messages, email, calendar and alarms, end to end through the inbox.
 6. Later packs: money and shopping, travel and health, then documents, home and work.
 

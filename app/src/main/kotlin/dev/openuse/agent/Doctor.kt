@@ -23,10 +23,12 @@ object Doctor {
         } catch (_: PackageManager.NameNotFoundException) {
             false
         }
+        val assistant = Settings.Secure.getString(resolver, "voice_interaction_service")
         return listOf(
             Check("Accessibility service enabled", listsComponent(accessibility, context, AgentAccessibilityService::class.java)),
             Check("Notification access granted", listsComponent(listeners, context, AgentNotificationListener::class.java)),
             Check("Notifications allowed", context.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()),
+            Check("OpenUse is the phone's assistant", listsComponent(assistant, context, OpenUseInteractionService::class.java)),
             Check("Shizuku installed", shizukuInstalled),
             Check("Shizuku bridge running", Shizuku.pingBinder()),
             Check(
