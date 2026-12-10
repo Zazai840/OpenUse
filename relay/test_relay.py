@@ -66,6 +66,17 @@ class Relay(unittest.TestCase):
         got = [json.loads(l) for l in post(port, {"task": "x"})]
         self.assertEqual(got[-1]["type"], "error")
 
+    def test_a_non_success_result_is_an_error_even_with_text(self):
+        port = self.start(fake([{"type": "result", "subtype": "error_max_turns", "is_error": False, "result": "partial"}]))
+        got = [json.loads(l) for l in post(port, {"task": "x"})]
+        self.assertEqual(got, [{"type": "error", "text": "partial"}])
+
+    def test_a_missing_claude_is_reported_to_the_phone(self):
+        port = self.start(lambda cfg: ["/nonexistent/claude"])
+        got = [json.loads(l) for l in post(port, {"task": "x"})]
+        self.assertEqual(got[0]["type"], "error")
+        self.assertIn("Could not start Claude Code", got[0]["text"])
+
     def test_claude_gets_only_the_phone_tools_and_thirty_turns(self):
         cmd = relay.claude_command("mcp.json")
         pairs = dict(zip(cmd, cmd[1:]))

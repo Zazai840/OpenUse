@@ -39,7 +39,9 @@ def events(line):
             if part.get("type") == "tool_use":
                 yield {"type": "step", "text": part["name"].removeprefix("mcp__openuse__")}
     elif e.get("type") == "result":
-        yield {"type": "done" if not e.get("is_error") else "error", "text": e.get("result") or e.get("subtype", "failed")}
+        # A subtype other than "success" (error_max_turns, say) is a failure even when a result text is present.
+        ok = e.get("subtype") == "success" and not e.get("is_error")
+        yield {"type": "done" if ok else "error", "text": e.get("result") or e.get("subtype", "failed")}
 
 
 def make_handler(token, mcp_config, command=claude_command):
@@ -81,8 +83,12 @@ def make_handler(token, mcp_config, command=claude_command):
                 self.wfile.write((json.dumps(event) + "\n").encode())
                 self.wfile.flush()
             # The task goes in on stdin so text starting with "-" can never be read as an option.
-            proc = subprocess.Popen(command(mcp_config), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                    stderr=subprocess.DEVNULL, text=True)
+            try:
+                proc = subprocess.Popen(command(mcp_config), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                        stderr=subprocess.DEVNULL, text=True)
+            except OSError as e:
+                print("could not start claude: %s" % e.strerror, file=sys.stderr, flush=True)
+                return send({"type": "error", "text": "Could not start Claude Code on the Mac: " + str(e.strerror)})
             timer = threading.Timer(TIMEOUT_S, proc.kill)
             timer.start()
             finished = False
@@ -93,9 +99,10 @@ def make_handler(token, mcp_config, command=claude_command):
                     for event in events(line):
                         send(event)
                         finished = finished or event["type"] in ("done", "error")
-                proc.wait()
+                status = proc.wait()
+                print("claude exited with status %d" % status, file=sys.stderr, flush=True)
                 if not finished:
-                    send({"type": "error", "text": "Claude Code stopped without an answer"})
+                    send({"type": "error", "text": "Claude Code stopped without an answer (exit status %d; see the relay terminal)" % status})
             except OSError:
                 proc.kill()  # the phone went away; stop acting for it
             finally:

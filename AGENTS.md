@@ -5,6 +5,7 @@ OpenUse is a planned agent layer for stock Android (see `README.md`). This file 
 ## Where things are
 
 - `app/` - the Android app that runs on the phone.
+- `relay/` - the Mac side of tasks stated on the phone.
 - `gradle/` - the Gradle wrapper; not edited by hand.
 - `wiki/` - background research. Read `wiki/index.md`, then open only the pages your task needs. Never load the whole wiki.
 - `tools/` - repository checks. `sh tools/check-docs.sh` must pass before every push.

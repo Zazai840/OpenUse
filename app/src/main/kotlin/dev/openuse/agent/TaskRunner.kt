@@ -33,14 +33,15 @@ object TaskRunner {
     fun start(ctx: Context, task: String): Boolean {
         val app = ctx.applicationContext
         val text = task.trim()
-        if (text.isEmpty() || !busy.compareAndSet(false, true)) return false
+        if (text.isEmpty()) return false
+        if (!busy.compareAndSet(false, true)) { add(app, "Another task is still running."); return false }
         running = true
         lines = listOf("Task: $text")
         changed(app)
         val log = FileAuditLog(File(app.filesDir, "audit.log"))
         log.append(JSONObject().put("ts", System.currentTimeMillis()).put("tool", "task").put("decision", "start").put("text_len", text.length).toString())
         Thread({
-            val outcome = try { send(File(app.filesDir, "relay_token"), text) { add(app, it) }; "ok" } catch (e: Exception) { add(app, "error: ${explain(e)}"); "error" }
+            val outcome = try { if (send(File(app.filesDir, "relay_token"), text) { add(app, it) }) "ok" else "error" } catch (e: Exception) { add(app, "error: ${explain(e)}"); "error" }
             log.append(JSONObject().put("ts", System.currentTimeMillis()).put("tool", "task").put("outcome", outcome).toString())
             running = false
             busy.set(false)
@@ -49,7 +50,8 @@ object TaskRunner {
         return true
     }
 
-    private fun send(tokenFile: File, task: String, onLine: (String) -> Unit) {
+    /** True when the relay ended with an answer, false when it ended with an error. */
+    private fun send(tokenFile: File, task: String, onLine: (String) -> Unit): Boolean {
         val token = tokenFile.takeIf { it.exists() }?.readText()?.trim().orEmpty()
         check(token.isNotEmpty()) { "no relay token" }
         val c = URL(RELAY).openConnection() as HttpURLConnection
@@ -61,18 +63,21 @@ object TaskRunner {
             c.setRequestProperty("Authorization", "Bearer $token")
             c.outputStream.use { it.write(JSONObject().put("task", task).toString().toByteArray()) }
             check(c.responseCode == 200) { "relay ${c.responseCode}" }
-            c.inputStream.bufferedReader().use { r -> read(r, onLine) }
+            return c.inputStream.bufferedReader().use { r -> read(r, onLine) }
         } finally { c.disconnect() }
     }
 
-    internal fun read(r: BufferedReader, onLine: (String) -> Unit) {
+    internal fun read(r: BufferedReader, onLine: (String) -> Unit): Boolean {
         var finished = false
+        var answered = false
         for (line in r.lineSequence()) {
             val e = parseTaskEvent(line) ?: continue
             onLine(when (e.type) { "step" -> "· ${e.text}"; "done" -> e.text; else -> "error: ${e.text}" })
             finished = finished || e.type == "done" || e.type == "error"
+            answered = answered || e.type == "done"
         }
         check(finished) { "the relay closed before an answer" }
+        return answered
     }
 
     private fun explain(e: Exception) = when {
