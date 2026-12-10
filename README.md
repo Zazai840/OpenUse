@@ -2,7 +2,7 @@
 
 OpenUse is a planned open-source agent layer for stock Android. The idea comes from Omarchy, a setup script that turns a fresh Arch Linux install into a finished desktop. OpenUse aims to do the same for a phone: leave the phone's own software in place, and add a layer that lets an agent do things on it, under rules the owner writes.
 
-**Status: builds 1 (Phone joins), 2 (Agents drive it), 3 (Approval inbox), 4 (Tasks from the phone) and 5 (Home screen) are written; everything after them does not exist.** There is no release yet. Builds 1 and 2 have been run only on an Android 14 emulator (arm64), not on a real phone. Build 3 has unit tests only so far and has not run on a device. Build 4 has run on the emulator with a stand-in for Claude Code (see its section). Build 5 has unit tests; its emulator run is pending. Everything below that is not build 1 to 5 describes what the project is going to be. Where a point is unverified, this README says so.
+**Status: builds 1 (Phone joins), 2 (Agents drive it), 3 (Approval inbox), 4 (Tasks from the phone) and 5 (Home screen) are written; everything after them does not exist.** There is no release yet. Builds 1 and 2 have been run only on an Android 14 emulator (arm64), not on a real phone. Build 3 has unit tests only so far and has not run on a device. Build 4 has run on the emulator with a stand-in for Claude Code (see its section). Build 5 has unit tests and has run on the emulator with the same stand-in for Claude Code. Everything below that is not build 1 to 5 describes what the project is going to be. Where a point is unverified, this README says so.
 
 ## What it will be
 
