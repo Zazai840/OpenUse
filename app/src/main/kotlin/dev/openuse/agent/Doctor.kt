@@ -29,6 +29,7 @@ object Doctor {
             Check("Notification access granted", listsComponent(listeners, context, AgentNotificationListener::class.java)),
             Check("Notifications allowed", context.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()),
             Check("OpenUse is the phone's assistant", listsComponent(assistant, context, OpenUseInteractionService::class.java)),
+            Check("OpenUse is the home app", context.getSystemService(android.app.role.RoleManager::class.java).isRoleHeld(android.app.role.RoleManager.ROLE_HOME)),
             Check("Shizuku installed", shizukuInstalled),
             Check("Shizuku bridge running", Shizuku.pingBinder()),
             Check(

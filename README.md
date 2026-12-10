@@ -2,7 +2,7 @@
 
 OpenUse is a planned open-source agent layer for stock Android. The idea comes from Omarchy, a setup script that turns a fresh Arch Linux install into a finished desktop. OpenUse aims to do the same for a phone: leave the phone's own software in place, and add a layer that lets an agent do things on it, under rules the owner writes.
 
-**Status: builds 1 (Phone joins), 2 (Agents drive it), 3 (Approval inbox) and 4 (Tasks from the phone) are written; everything after them does not exist.** There is no release yet. Builds 1 and 2 have been run only on an Android 14 emulator (arm64), not on a real phone. Build 3 has unit tests only so far and has not run on a device. Build 4 has run on the emulator with a stand-in for Claude Code (see its section). Everything below that is not build 1 to 4 describes what the project is going to be. Where a point is unverified, this README says so.
+**Status: builds 1 (Phone joins), 2 (Agents drive it), 3 (Approval inbox), 4 (Tasks from the phone) and 5 (Home screen) are written; everything after them does not exist.** There is no release yet. Builds 1 and 2 have been run only on an Android 14 emulator (arm64), not on a real phone. Build 3 has unit tests only so far and has not run on a device. Build 4 has run on the emulator with a stand-in for Claude Code (see its section). Build 5 has run on the emulator with the same stand-in. Everything below that is not build 1 to 5 describes what the project is going to be. Where a point is unverified, this README says so.
 
 ## What it will be
 
@@ -90,9 +90,27 @@ Three ways to state a task: the assistant gesture (hold power or swipe from a co
 
 Limits: at most 30 turns a task, one task at a time, and the cost is the owner's Claude Code plan. The relay token is the only secret on the phone side; the audit log records a task's length, not its words. Not verified: a real phone, on-device speech recognition on the emulator, and how well Claude drives real apps.
 
-### Later
+### Connect your own computer and model
 
-- **Intent-bar launcher:** a home screen where the first thing is a bar for stating what you want, with apps second.
+OpenUse never uses anyone else's computer or model. Nothing in this repository names a machine, account or key: the phone sends tasks to a relay on `127.0.0.1` of the computer that is plugged into it by ADB, and that relay runs the `claude` command found on that computer, under that computer's own Claude Code sign-in and plan. Cloning the code gives you no access to anyone's computer.
+
+1. Use a Mac or Linux computer you own, with `adb` (on a Mac: `brew install android-platform-tools`), Python 3, and Claude Code installed and signed in (run `claude` once and follow its prompts). Your plan or API key pays for every task.
+2. Plug the phone in with USB debugging on (or pair it over wireless debugging: `./setup.sh pair HOST:PORT CODE`, then pass `--connect HOST:PORT`).
+3. Run `./setup.sh` once. It installs the app, makes it the home app and assistant, and prints a doctor report that must end in "All green."
+4. Run `./setup.sh relay` and leave it open. It creates a random token on your computer and copies it to your phone, forwards the phone's tools to your computer, and starts the relay. Only the phone that holds the token can start a task.
+5. To use another model or provider, set the environment variables Claude Code reads (for example `ANTHROPIC_MODEL`, or the base URL and key of a compatible provider) in the same terminal before step 4; the relay passes its environment on to `claude`. Check the choice with `claude -p "hi"` in that terminal first.
+6. Someone else with the code does the same on their own computer and phone. To stop, press Ctrl-C in the relay terminal; the phone then holds new tasks until it is back (Build 5).
+
+### Build 5: Home screen (emulator only)
+
+OpenUse is the phone's home app (`./setup.sh` grants the home role; the doctor checks it; Settings, Default apps, Home app switches back). From the top:
+
+- **The inbox, one item at a time.** The most urgent waiting approval fills the top, with "N waiting" above it. Swipe it right to approve it; swipe it left and a prompt asks "Deny this?" before anything is denied. Approve, Edit and Deny buttons do the same for anyone who cannot swipe. Done items with Undo sit under it. An agent cannot tap or swipe this window (the gate refuses `dev.openuse.agent`).
+- **The intent bar** under the inbox starts the Build 4 relay task and shows each tool Claude calls under it. If the Mac relay is off, the task is held, not run: the bar says so and shows Cancel, and the task is sent once the relay is back (the app checks every 15 seconds while it is running, and when it is opened). One task can be held at a time; a held task may run hours after you wrote it, so cancel it if it is stale.
+- **Apps one swipe up:** swipe up, or tap "Apps", for every app A to Z with a search field. Back on the home screen does nothing; pressing Home with the apps open closes them.
+- A one-line warning above the inbox appears only when a setup check fails; tapping it opens the doctor report.
+
+Not built: widgets, wallpaper, folders, a clock, speaking into the bar (the panel still has Speak), versions A and C of the plan, and a way to keep tasks from the Mac after the app is force-stopped. Not verified: a real phone, and third-party launcher quirks with Recents on other Android versions.
 
 ## Where this is going
 
@@ -114,7 +132,7 @@ Owners may set narrow standing rules, such as a named contact or payee under a s
 
 ### Approval inbox and batching
 
-Ask-first actions park in one approval inbox in the OpenUse app, each with a preview (Build 3 above). Items reach the owner in two set batches a day (defaults: 08:00 and 18:00, changeable), plus an urgent lane for things that expire soon, such as a delivery slot or a call. The inbox sits at the top of the home screen; the intent bar under it and apps one swipe away are planned. The target is about four touches a day. That is a design goal, not a measurement.
+Ask-first actions park in one approval inbox in the OpenUse app, each with a preview (Build 3 above). Items reach the owner in two set batches a day (defaults: 08:00 and 18:00, changeable), plus an urgent lane for things that expire soon, such as a delivery slot or a call. The inbox sits at the top of the home screen; the intent bar under it and apps one swipe away are built (Build 5). The target is about four touches a day. That is a design goal, not a measurement.
 
 For bank apps, the agent prepares the payment (the bill, amount and payee) and the owner pays in the bank's own app. Some banks restrict their apps when an accessibility service is on ([FAB](https://www.bankfab.com/en-ae/personal/help-and-support/fraud-and-security/android-unsafe-apps)), so OpenUse plans to stay out of banking apps.
 

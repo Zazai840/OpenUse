@@ -29,29 +29,80 @@ object TaskRunner {
     @Volatile var running = false
     @Volatile var onChange: (() -> Unit)? = null
 
-    /** Returns false when a task is already running. */
+    private const val RETRY_MS = 15_000L
+    private val watching = AtomicBoolean(false)
+
+    private fun held(app: Context) = HeldTask(File(app.filesDir, "held_task"))
+
+    /** The task waiting for the Mac relay, if any. */
+    fun heldText(ctx: Context): String? = held(ctx.applicationContext).text()
+
+    /** Returns false when a task is already running or held. */
     fun start(ctx: Context, task: String): Boolean {
         val app = ctx.applicationContext
         val text = task.trim()
         if (text.isEmpty()) return false
+        if (held(app).text() != null) { add(app, "A task is already held for the Mac. Cancel it first."); return false }
         if (!busy.compareAndSet(false, true)) { add(app, "Another task is still running."); return false }
         running = true
         lines = listOf("Task: $text")
         changed(app)
-        val log = FileAuditLog(File(app.filesDir, "audit.log"))
-        log.append(JSONObject().put("ts", System.currentTimeMillis()).put("tool", "task").put("decision", "start").put("text_len", text.length).toString())
-        Thread({
-            val outcome = try { if (send(File(app.filesDir, "relay_token"), text) { add(app, it) }) "ok" else "error" } catch (e: Exception) { add(app, "error: ${explain(e)}"); "error" }
-            log.append(JSONObject().put("ts", System.currentTimeMillis()).put("tool", "task").put("outcome", outcome).toString())
-            running = false
-            busy.set(false)
-            changed(app)
-        }, "openuse-task").start()
+        Thread({ run(app, text, retry = false) }, "openuse-task").start()
         return true
     }
 
+    /** Drops the held task; the watcher sees the file gone and stops. */
+    fun cancelHeld(ctx: Context) {
+        val app = ctx.applicationContext
+        held(app).clear()
+        lines = listOf("Held task cancelled.")
+        changed(app)
+    }
+
+    /** Called when the app opens: a task held before the app was stopped keeps waiting. */
+    fun resumeHeld(ctx: Context) {
+        val app = ctx.applicationContext
+        if (held(app).text() != null) watch(app)
+    }
+
+    // Runs on its own thread with [busy] held. A refused connection means the Mac relay is off: hold the task (once)
+    // and wait; the task leaves the held file only once the relay has accepted it, so it can never run twice.
+    private fun run(app: Context, text: String, retry: Boolean) {
+        val log = FileAuditLog(File(app.filesDir, "audit.log"))
+        val store = held(app)
+        if (!retry) log.append(JSONObject().put("ts", System.currentTimeMillis()).put("tool", "task").put("decision", "start").put("text_len", text.length).toString())
+        var outcome = try {
+            if (send(File(app.filesDir, "relay_token"), text, { store.clear() }) { add(app, it) }) "ok" else "error"
+        } catch (e: ConnectException) {
+            if (!retry) { store.hold(text); add(app, "The Mac relay is off. Your task is held and will be sent when it is back."); log.append(JSONObject().put("ts", System.currentTimeMillis()).put("tool", "task").put("outcome", "held").toString()) }
+            "held"
+        } catch (e: Exception) { add(app, "error: ${explain(e)}"); store.clear(); "error" }
+        if (outcome != "held") log.append(JSONObject().put("ts", System.currentTimeMillis()).put("tool", "task").put("outcome", outcome).toString())
+        running = false
+        busy.set(false)
+        changed(app)
+        if (outcome == "held") watch(app)
+    }
+
+    private fun watch(app: Context) {
+        if (!watching.compareAndSet(false, true)) return
+        Thread({
+            try {
+                while (held(app).text() != null) {
+                    Thread.sleep(RETRY_MS)
+                    val text = held(app).text() ?: break
+                    if (!busy.compareAndSet(false, true)) continue
+                    running = true
+                    lines = listOf("Task: $text")
+                    changed(app)
+                    run(app, text, retry = true)
+                }
+            } finally { watching.set(false) }
+        }, "openuse-held").start()
+    }
+
     /** True when the relay ended with an answer, false when it ended with an error. */
-    private fun send(tokenFile: File, task: String, onLine: (String) -> Unit): Boolean {
+    private fun send(tokenFile: File, task: String, onAccepted: () -> Unit, onLine: (String) -> Unit): Boolean {
         val token = tokenFile.takeIf { it.exists() }?.readText()?.trim().orEmpty()
         check(token.isNotEmpty()) { "no relay token" }
         val c = URL(RELAY).openConnection() as HttpURLConnection
@@ -63,6 +114,7 @@ object TaskRunner {
             c.setRequestProperty("Authorization", "Bearer $token")
             c.outputStream.use { it.write(JSONObject().put("task", task).toString().toByteArray()) }
             check(c.responseCode == 200) { "relay ${c.responseCode}" }
+            onAccepted()
             return c.inputStream.bufferedReader().use { r -> read(r, onLine) }
         } finally { c.disconnect() }
     }
