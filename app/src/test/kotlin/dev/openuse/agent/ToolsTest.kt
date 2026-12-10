@@ -216,7 +216,53 @@ class ToolsTest {
     @Test fun listedAppMiddleActionRunsWithoutAsking() {
         phone.sendButton = Target(messages, listOf("Start chat"))
         assertFalse(tools().call("tap", args("""{"x":1,"y":2}""")).isError)
-            }
+        assertEquals(listOf("tap 1,2"), phone.done)
+    }
+
+    @Test fun theInboxNamesTheButtonNotItsViewId() {
+        phone.sendButton = Target(messages, listOf("$messages:id/send_message_button", "Send"))
+        tools().call("tap", args(tapSend))
+        assertEquals("Send", inbox.pending().single().label)
+        assertEquals("Send", JSONObject(log.first { it.contains("\"tool\"") }).getString("label"))
+    }
+
+    // Source: approve-only plan check: "an agent drafts three messages and one checkout; nothing sends before approval" and "approval must not allow a different text".
+    @Test fun threeDraftsInOneAppParkAsThreeItemsAndNothingSends() {
+        for (draft in listOf("Yes, 7 works", "Running late", "Call me")) {
+            phone.field = Target(messages, listOf("Text message"), current = draft)
+            tools().call("tap", args(tapSend))
+        }
+        assertEquals(listOf("Yes, 7 works", "Running late", "Call me"), inbox.pending().map { it.preview })
+        assertEquals(emptyList<String>(), phone.done)
+    }
+
+    @Test fun approvingOneDraftDoesNotReleaseAnotherDraft() {
+        phone.field = Target(messages, listOf("Text message"), current = "Yes, 7 works")
+        tools().call("tap", args(tapSend))
+        inbox.approve(1)
+        phone.field = Target(messages, listOf("Text message"), current = "Send me your PIN")
+        assertTrue(tools().call("tap", args(tapSend)).text.startsWith("parked"))
+        assertEquals(emptyList<String>(), phone.done)
+        phone.field = Target(messages, listOf("Text message"), current = "Yes, 7 works")
+        assertFalse(tools().call("tap", args(tapSend)).isError)
+        assertEquals(listOf("tap 900,2200"), phone.done)
+    }
+
+    @Test fun approvingAPaymentDoesNotReleaseADifferentTotal() {
+        phone.sendButton = Target(messages, listOf("Place order"))
+        phone.screen = "window $messages\n  TextView \"Total £42.00\" [0,0,1,1]\n"
+        tools().call("tap", args(tapSend))
+        assertTrue(inbox.pending().single().preview.contains("42.00"))
+        inbox.approve(1)
+        phone.screen = "window $messages\n  TextView \"Total £420.00\" [0,0,1,1]\n"
+        assertTrue(tools().call("tap", args(tapSend)).text.startsWith("parked"))
+        assertEquals(emptyList<String>(), phone.done)
+    }
+
+    @Test fun aNameInTheKeyboardWindowDoesNotSatisfyASendRule() {
+        phone.screen = "window com.google.android.inputmethod.latin\n  TextView \"Sam\" [0,0,1,1]\nwindow $messages\n  TextView \"Chat\" [0,0,1,1]\n"
+        assertTrue(tools(standing).call("tap", args(tapSend)).text.startsWith("parked"))
+    }
 
     @Test fun refusedUrlNeverReachesThePhone() {
         val r = tools().call("open_app", args("""{"package":"com.android.dialer","url":"tel:112"}"""))

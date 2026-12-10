@@ -78,27 +78,45 @@ object Gate {
         if (pkg in PROTECTED_WINDOWS) return Verdict.Refuse("agents cannot act in $pkg")
 
         classify(req.target)?.let { kind ->
-            standing(kind, req.screen, rules)?.let { return Verdict.Standing(it) }
+            standing(kind, req.screen, pkg, rules)?.let { return Verdict.Standing(it) }
             return Verdict.Ask("${kind.name.lowercase()} action in $pkg")
         }
         return if (pkg in rules.allowedApps) Verdict.Allow else Verdict.Ask("$pkg is not on your allowed list")
     }
 
-    private val AMOUNT = Regex("""(?:[£$€]|gbp|usd|eur)\s?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?""")
+    private val MARK = """(?:[£$€]|\b(?:gbp|usd|eur)\b)"""
+    private val BEFORE = Regex("""$MARK\s?([\d.,\u00a0 ]*\d)""")
+    private val AFTER = Regex("""([\d][\d.,\u00a0 ]*)\s?$MARK""")
+    private val CLEAN = Regex("""(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?""")
     private val EDITABLE_LINE = Regex("""\] .*\beditable\b""")
+
+    /** What observe() prints when it stopped at its node limit; a cut-short screen cannot vouch for a cap. */
+    const val TRUNCATED = "[screen cut short]"
+
+    /** Every amount beside a currency mark, or null when any such number is not plainly readable. */
+    internal fun amounts(screen: String): List<Double>? {
+        val text = screen.lowercase()
+        val found = (BEFORE.findAll(text) + AFTER.findAll(text)).map { it.groupValues[1].trim() }.toList()
+        if (found.any { !CLEAN.matches(it) }) return null
+        return found.map { it.replace(",", "").toDouble() }
+    }
+
+    // Only the target app's window names the recipient: the keyboard's suggestion strip would echo a name the agent typed.
+    private fun windowText(screen: String, pkg: String): String =
+        screen.split(Regex("""(?m)^(?=window )""")).filter { it.startsWith("window $pkg ") || it.startsWith("window $pkg\n") }.joinToString("\n")
 
     /**
      * The name of the owner's rule that covers this send or payment, or null. Only SEND and PAY can match.
-     * The recipient must appear on screen outside editable fields, because an agent could type any name itself.
-     * A payment needs at least one amount on screen and every amount, typed ones included, within the cap.
+     * The recipient must appear in the target app's window outside editable fields, because an agent could type any name itself.
+     * A payment needs at least one amount on screen, every amount (typed ones included) plainly readable and within the cap.
      */
-    internal fun standing(kind: Sensitive, screen: String?, rules: Rules): String? {
-        if (screen == null || (kind != Sensitive.SEND && kind != Sensitive.PAY)) return null
-        val shown = screen.lines().filterNot { EDITABLE_LINE.containsMatchIn(it) }.joinToString("\n")
-        val amounts = AMOUNT.findAll(screen.lowercase()).map { (it.groupValues[1].replace(",", "") + it.groupValues[2]).toDouble() }.toList()
+    internal fun standing(kind: Sensitive, screen: String?, pkg: String, rules: Rules): String? {
+        if (screen == null || TRUNCATED in screen || (kind != Sensitive.SEND && kind != Sensitive.PAY)) return null
+        val shown = windowText(screen, pkg).lines().filterNot { EDITABLE_LINE.containsMatchIn(it) }.joinToString("\n")
+        val amounts = amounts(screen)
         return rules.standing.firstOrNull { r ->
             r.kind == kind && Regex("""\b${Regex.escape(r.who)}\b""", RegexOption.IGNORE_CASE).containsMatchIn(shown) &&
-                (kind == Sensitive.SEND || (amounts.isNotEmpty() && amounts.all { it <= r.cap!! }))
+                (kind == Sensitive.SEND || (!amounts.isNullOrEmpty() && amounts.all { it <= r.cap!! }))
         }?.let { "${kind.name.lowercase()} ${it.who}" }
     }
 

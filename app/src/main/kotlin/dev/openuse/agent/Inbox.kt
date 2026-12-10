@@ -157,9 +157,9 @@ class Inbox(
         private const val MAX_PREVIEW = 1000
         private const val MAX_ITEMS = 200
 
-        /** Identifies an action by what it would do and where; coordinates are left out because the screen may move. */
-        fun key(tool: String, target: Target?, foreground: String?, text: String?, url: String?): String {
-            val raw = listOf(tool, target?.pkg ?: foreground.orEmpty(), target?.labels?.sorted()?.joinToString("|").orEmpty(), text.orEmpty(), url.orEmpty()).joinToString("\u0000")
+        /** Identifies an action by what it would do and where, plus [context] (the draft and amounts the owner read); coordinates are left out because the screen may move. */
+        fun key(tool: String, target: Target?, foreground: String?, text: String?, url: String?, context: String = ""): String {
+            val raw = listOf(tool, target?.pkg ?: foreground.orEmpty(), target?.labels?.sorted()?.joinToString("|").orEmpty(), text.orEmpty(), url.orEmpty(), context).joinToString("\u0000")
             return MessageDigest.getInstance("SHA-256").digest(raw.toByteArray()).joinToString("") { "%02x".format(it) }
         }
 

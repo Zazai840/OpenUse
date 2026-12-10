@@ -29,7 +29,9 @@ class AndroidPhone(private val svc: AgentAccessibilityService) : Phone {
         for (w in windows()) {
             val root = w.root ?: continue
             out.append("window ${root.packageName} ${w.title ?: ""}\n")
-            dump(root, 1, out, intArrayOf(0))
+            val count = intArrayOf(0)
+            dump(root, 1, out, count)
+            if (count[0] >= MAX_NODES) out.append(Gate.TRUNCATED).append('\n')
         }
         return out.toString().ifEmpty { "no windows readable" }
     }

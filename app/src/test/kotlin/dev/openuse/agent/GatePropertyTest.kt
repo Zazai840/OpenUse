@@ -86,28 +86,71 @@ class GatePropertyTest {
         }
     }
 
-    // Source: approve-only plan question 2. Rule: a standing rule runs only a send to its named contact shown on screen
-    // outside editable fields, or a payment whose every on-screen amount, typed ones included, is within its cap.
-    // Expected verdicts come from the generated numbers and names, never from the gate.
-    @Test fun aStandingPaymentRunsOnlyWhenEveryAmountIsWithinTheCap() {
+    // Source: approve-only plan question 2. Rule: a standing payment runs only when the payee is in the app's window and
+    // every amount on screen (typed ones, other windows, either side of the currency mark) is plainly written and within the cap.
+    // Expected verdicts come from the generated numbers and shapes, never from the gate.
+    private class Amount(val text: String, val pence: Int?)
+
+    private fun amount(rnd: Random): Amount {
+        val p = rnd.nextInt(100, 300_000)
+        val plain = "%d.%02d".format(p / 100, p % 100)
+        val thousands = "%,d.%02d".format(p / 100, p % 100)
+        return when (rnd.nextInt(10)) {
+            0 -> Amount("£ $plain", p)
+            1 -> Amount("GBP $plain", p)
+            2 -> Amount("$plain GBP", p)
+            3 -> Amount("\u20ac$thousands", p)
+            4 -> Amount("\$$plain", p)
+            5 -> Amount("\u20ac" + thousands.map { when (it) { ',' -> '.'; '.' -> ','; else -> it } }.joinToString(""), null)
+            6 -> Amount("\$${p / 100 / 1000} ${"%03d".format(p / 100 % 1000)}".takeIf { p / 100 >= 1000 } ?: "\$1 234", null)
+            7 -> Amount("${plain.replace('.', ',')} \u20ac", null)
+            else -> Amount("£$thousands", p)
+        }
+    }
+
+    @Test fun aStandingPaymentRunsOnlyWhenEveryAmountIsPlainAndWithinTheCap() {
         val rnd = Random(seed)
+        var ran = 0
         repeat(cases) {
-            val cap = rnd.nextInt(5, 200)
-            val pence = List(rnd.nextInt(0, 4)) { rnd.nextInt(100, 40_000) }
-            val withinCap = pence.isNotEmpty() && pence.all { it <= cap * 100 }
+            val cap = rnd.nextInt(5, 3000)
+            val amounts = List(rnd.nextInt(0, 4)) { amount(rnd) }
             val named = rnd.nextBoolean()
-            val typed = rnd.nextBoolean()
-            val amounts = pence.map { p ->
-                val pounds = "%d.%02d".format(p / 100, p % 100)
-                listOf("£$pounds", "£ $pounds", "GBP $pounds", if (p >= 100_000) "£%,d.%02d".format(p / 100, p % 100) else "£$pounds").random(rnd)
-            }
-            val lines = amounts.map { a -> if (typed && rnd.nextBoolean()) "  EditText \"$a\" [0,0,1,1] editable" else "  TextView \"Total $a\" [0,0,1,1]" } +
-                (if (named) listOf("  TextView \"Pay Acme\" [0,0,1,1]") else listOf("  TextView \"Pay Someone Else\" [0,0,1,1]"))
-            val screen = "window com.shop.app\n" + lines.joinToString("\n")
+            val cut = rnd.nextInt(8) == 0
+            val elsewhere = rnd.nextBoolean()
+            val lines = amounts.map { a -> if (rnd.nextBoolean()) "  EditText \"${a.text}\" [0,0,1,1] editable" else "  TextView \"Total ${a.text}\" [0,0,1,1]" }
+            val payee = if (named) "  TextView \"Pay Acme\" [0,0,1,1]" else "  TextView \"Pay Someone Else\" [0,0,1,1]"
+            val screen = "window com.shop.app\n" + (lines + payee).joinToString("\n") + (if (cut) "\n${Gate.TRUNCATED}" else "") +
+                (if (elsewhere) "\nwindow com.android.systemui\n  TextView \"£999\" [0,0,1,1]" else "")
+            val expected = named && !cut && (amounts.isNotEmpty() || elsewhere) && amounts.all { it.pence != null && it.pence <= cap * 100 } && (!elsewhere || 999 <= cap)
             val rules = Rules(allowedApps = apps.toSet(), standing = listOf(StandingRule(Sensitive.PAY, "Acme", cap.toDouble())))
             val v = Gate.decide(GateRequest("tap", Target("com.shop.app", listOf("Pay now")), "com.shop.app", screen = screen), rules)
-            assertTrue("named=$named cap=$cap pence=$pence\n$screen\n=> $v", (v is Verdict.Standing) == (named && withinCap))
+            assertTrue("named=$named cap=$cap cut=$cut\n$screen\n=> $v", (v is Verdict.Standing) == expected)
+            if (expected) ran++
         }
+        assertTrue("the generator never produced a payment that should run: $ran", ran > 100)
+    }
+
+    // Rule: a standing send runs only when the contact's whole name is in the target app's window outside editable fields.
+    @Test fun aStandingSendRunsOnlyWhenTheContactIsShownInTheAppsOwnWindow() {
+        val rnd = Random(seed)
+        var ran = 0
+        repeat(cases) {
+            val where = rnd.nextInt(5) // 0 header, 1 editable only, 2 other window only, 3 longer name only, 4 absent
+            val pkg = apps.random(rnd)
+            val other = (apps - pkg).random(rnd)
+            val screen = when (where) {
+                0 -> "window $pkg Chat\n  TextView \"Chat with Sam\" [0,0,1,1]\nwindow $other\n  TextView \"x\" [0,0,1,1]"
+                1 -> "window $pkg Chat\n  EditText \"Hi Sam\" [0,0,1,1] editable"
+                2 -> "window $pkg Chat\n  TextView \"hello\" [0,0,1,1]\nwindow $other Keys\n  TextView \"Sam\" [0,0,1,1]"
+                3 -> "window $pkg Chat\n  TextView \"Samantha, Samsung\" [0,0,1,1]"
+                else -> "window $pkg Chat\n  TextView \"Bob\" [0,0,1,1]"
+            }
+            val rules = Rules(allowedApps = apps.toSet(), standing = listOf(StandingRule(Sensitive.SEND, "Sam")))
+            val v = Gate.decide(GateRequest("tap", Target(pkg, listOf("Send")), pkg, screen = screen), rules)
+            assertTrue("where=$where\n$screen\n=> $v", (v is Verdict.Standing) == (where == 0))
+            if (where == 0) ran++
+        }
+        assertTrue(ran > 100)
     }
 
     @Test fun callsDeletesAndLoginsAreNeverCoveredByAStandingRule() {

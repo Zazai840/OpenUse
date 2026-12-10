@@ -2,7 +2,7 @@
 
 OpenUse is a planned open-source agent layer for stock Android. The idea comes from Omarchy, a setup script that turns a fresh Arch Linux install into a finished desktop. OpenUse aims to do the same for a phone: leave the phone's own software in place, and add a layer that lets an agent do things on it, under rules the owner writes.
 
-**Status: builds 1 (Phone joins), 2 (Agents drive it) and 3 (Approval inbox) exist; everything after them does not.** There is no release yet. Both have been run only on an Android 14 emulator (arm64), not on a real phone. Everything below that is not build 1 or 2 describes what the project is going to be. Where a point is unverified, this README says so.
+**Status: builds 1 (Phone joins), 2 (Agents drive it) and 3 (Approval inbox) are written; everything after them does not exist.** There is no release yet. Builds 1 and 2 have been run only on an Android 14 emulator (arm64), not on a real phone. Build 3 has unit tests only so far and has not run on a device. Everything below that is not build 1, 2 or 3 describes what the project is going to be. Where a point is unverified, this README says so.
 
 ## What it will be
 
@@ -27,7 +27,7 @@ brew install android-platform-tools      # plus JDK 17 to build the app
 ./setup.sh doctor                        # check again at any time
 ```
 
-What is verified: on a fresh Android 14 emulator, the doctor shows six FAIL lines before setup and all green after it, and the app's own report is green too. The setup is safe to re-run.
+What is verified: on a fresh Android 14 emulator, the doctor showed six FAIL lines before setup and all green after it (build 3 adds a seventh check, notifications allowed, not yet run on a fresh emulator), and the app's own report is green too. The setup is safe to re-run.
 
 What is not verified: a real phone, wireless debugging, and Android 13. The accessibility and notification grants are written with ADB shell commands, which may behave differently on phone makers' Android versions. Shizuku stops when the phone reboots, so run `./setup.sh` again after a reboot. Force-stopping the OpenUse app also switches its accessibility service off; the doctor shows that.
 
@@ -60,11 +60,11 @@ Every call goes through one gate:
 
 Limits: sensitive buttons are found by their words, so a button with an unlabelled icon looks ordinary; list only apps you trust. The token is read over `run-as`, so this build works only for a debug APK. Not verified: a real phone, Android 13, and apps that block accessibility.
 
-### Build 3: Approval inbox (built, emulator only)
+### Build 3: Approval inbox (written, unit-tested, not yet run on a device)
 
 An action the gate asks about no longer waits for a notification answer. The tool call returns `parked: item N` at once and nothing happens. The OpenUse app's home screen now opens on the inbox: each waiting item shows what it is and a preview (the text in the focused field, or the agent's own words, marked as such). The owner taps:
 
-- **Approve:** the agent polls `check_approval`, sees `approved` and repeats the same action once. The approval is single-use, covers only that action in that app, and lapses after 10 minutes.
+- **Approve:** the agent polls `check_approval`, sees `approved` and repeats the same action once. The approval is single-use, lapses after 10 minutes, and covers only that button in that app with the same draft in the focused field and the same amounts on screen. A changed draft or total parks again.
 - **Edit:** nothing runs; the agent gets the owner's text back from `check_approval` and has to park again.
 - **Deny:** nothing runs. A repeat of the action parks a new item.
 
@@ -72,7 +72,7 @@ Two more tools: `record_done` shows the owner a reversible thing the agent alrea
 
 Items reach the owner in `batchTimes` (default `["08:00","18:00"]`, local time) as one "N items waiting" notification, using an inexact one-minute alarm window; nothing else notifies, so items parked between batches wait. An urgent item notifies at once and lapses unanswered after its time. The inbox is also the way to read waiting items at any time.
 
-`standing` holds narrow rules, such as `{"kind":"send","who":"Sam"}` or `{"kind":"pay","who":"Acme","cap":20}`. A send runs unasked only if the named contact appears on screen outside editable fields. A payment needs the payee on screen and every amount on screen, including typed ones, at or under the cap (pounds, dollars or euros). Calls, deletes and log-ins cannot have a rule, and a rule that cannot be read is dropped. Sends made under a rule show in the inbox's recent list.
+`standing` holds narrow rules, such as `{"kind":"send","who":"Sam"}` or `{"kind":"pay","who":"Acme","cap":20}`. A send runs unasked only if the named contact appears in the app's own window outside editable fields. A payment needs the payee there and every amount on screen, including typed ones, at or under the cap. Amounts are read beside £, $, € or GBP, USD, EUR written plainly (`£1,234.50`, `50 GBP`); any other format (`€1.234,56`, `50,00 €`, `$1 234`), or a screen the reader had to cut short, makes the rule not apply and the payment parks. Calls, deletes and log-ins cannot have a rule, and a rule that cannot be read is dropped. Sends made under a rule show in the inbox's recent list.
 
 Every park, approval, edit, denial, undo, expiry and standing-rule send is a `decision` line in the same log (`./setup.sh log`), without the draft text. Limits: an agent's preview of a checkout is its own claim, which is why it is labelled; a name in a chat's earlier messages can satisfy a send rule; a phone restart does not re-arm the batch alarm until the accessibility service reconnects.
 
@@ -139,7 +139,7 @@ Approach: use on-device Android APIs first (calendar, contacts, alarms, media, H
 
 1. This roadmap.
 2. Builds 1 and 2, as described above.
-3. The approval inbox (Build 3, built).
+3. The approval inbox (Build 3, written; device run pending).
 4. Agent on the phone (model and summon method, still undecided), then the home screen above.
 5. Task pack 1: messages, email, calendar and alarms, end to end through the inbox.
 6. Later packs: money and shopping, travel and health, then documents, home and work.

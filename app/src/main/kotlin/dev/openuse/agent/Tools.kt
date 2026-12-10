@@ -58,7 +58,7 @@ class Tools(
         tool("check_approval", "Ask what the owner decided about a parked item: pending, approved, denied, edited (with their text), expired, or undo_requested.", "id" to "integer")
     }
 
-    // One call at a time: an approval waits on the owner and the screen must not change under it.
+    // One call at a time: the gate's read of the screen and the action it judged must not interleave with another call.
     @Synchronized
     fun call(name: String, args: JSONObject): ToolResult {
         val entry = JSONObject().put("ts", now()).put("tool", name)
@@ -84,7 +84,8 @@ class Tools(
             else -> GateRequest(name, foreground = phone.foreground())
         }
         val kind = Gate.classify(base.target)
-        val needsScreen = rules.standing.isNotEmpty() && (kind == Sensitive.SEND || kind == Sensitive.PAY)
+        // A payment is read for its amounts even without a rule: they are part of what an approval covers.
+        val needsScreen = (kind == Sensitive.SEND && rules.standing.isNotEmpty()) || kind == Sensitive.PAY
         val req = if (needsScreen) base.copy(screen = phone.observe()) else base
         entry.put("app", req.target?.pkg ?: req.foreground ?: "")
         req.target?.let(Gate::display)?.let { entry.put("label", it.take(80)) }
@@ -102,7 +103,7 @@ class Tools(
             is Verdict.Standing -> { entry.put("decision", "standing").put("rule", v.rule); standingRule = v.rule }
             is Verdict.Ask -> {
                 entry.put("decision", "ask")
-                val key = Inbox.key(name, req.target, req.foreground, req.text, req.url)
+                val key = Inbox.key(name, req.target, req.foreground, req.text, req.url, approvalContext(req))
                 // An approval releases one repeat of exactly this action; the live gate decision above still stands behind it.
                 if (inbox.consume(key)) {
                     entry.put("approval", "approved")
@@ -118,11 +119,20 @@ class Tools(
         return result
     }
 
+    // An approval must cover what the owner read: the draft in the field and the amounts on screen, not only the button.
+    private fun approvalContext(req: GateRequest): String {
+        val draft = phone.focusedField()?.takeIf { !it.isPassword }?.current.orEmpty()
+        val amounts = req.screen?.let { Gate.amounts(it)?.sorted()?.joinToString(",") ?: "unreadable" }.orEmpty()
+        return "$draft\u0000$amounts"
+    }
+
     // What the screen holds is trusted over what the agent says it holds; the agent's words are labelled as such.
     private fun preview(name: String, req: GateRequest, a: JSONObject): String {
         if (name == "type") return if (req.target?.isPassword == true) "(password field)" else req.text.orEmpty()
         val field = phone.focusedField()?.takeIf { !it.isPassword && it.current.isNotBlank() }?.current
-        return field ?: a.optString("preview").takeIf { it.isNotEmpty() }?.let { "Agent says: $it" }.orEmpty()
+        val shown = field ?: a.optString("preview").takeIf { it.isNotEmpty() }?.let { "Agent says: $it" }.orEmpty()
+        val amounts = req.screen?.let { Gate.amounts(it) }?.takeIf { it.isNotEmpty() }?.joinToString(", ") { "%.2f".format(it) }
+        return if (amounts == null) shown else "$shown\nAmounts on screen: $amounts".trim()
     }
 
     private fun execute(name: String, a: JSONObject, expectedCurrent: String): ToolResult = when (name) {

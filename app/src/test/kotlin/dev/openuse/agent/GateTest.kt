@@ -131,6 +131,16 @@ class GateTest {
         for (t in listOf("record_done", "check_approval")) assertEquals(Verdict.Allow, Gate.decide(GateRequest(t), Rules()))
     }
 
+    // Source: approve-only plan question 2 ("under a cap"): an amount the reader cannot plainly parse must never pass a cap.
+    @Test fun anUnreadableOrCutShortScreenNeverCoversAPayment() {
+        val rules = Rules(allowedApps = setOf(messages), standing = listOf(StandingRule(Sensitive.PAY, "Acme", 20.0)))
+        fun verdict(body: String) = Gate.decide(tap(messages, "Pay now").copy(screen = "window $messages\n  TextView \"Acme $body\" [0,0,1,1]\n"), rules)
+        assertEquals(Verdict.Standing("pay Acme"), verdict("£5"))
+        assertEquals(Verdict.Standing("pay Acme"), verdict("15 GBP"))
+        for (bad in listOf("€1.234,56", "\$1 234", "50,00 €", "£5 and £1.234,56", "£1,23")) assertTrue(bad, verdict(bad) is Verdict.Ask)
+        assertTrue(Gate.decide(tap(messages, "Pay now").copy(screen = "window $messages\n  TextView \"Acme £5\" [0,0,1,1]\n${Gate.TRUNCATED}\n"), rules) is Verdict.Ask)
+    }
+
     @Test fun aSendIsOnlyStandingWhenTheNamedContactIsOnScreen() {
         val rules = Rules(allowedApps = setOf(messages), standing = listOf(StandingRule(Sensitive.SEND, "Sam")))
         val send = tap(messages, "Send")
