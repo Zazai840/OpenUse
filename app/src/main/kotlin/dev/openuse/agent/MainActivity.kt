@@ -167,7 +167,7 @@ class MainActivity : Activity() {
         inboxBox.addView(TextView(this).apply { text = "Recently handled"; textSize = 14f; setTextColor(mutedColor()); setPadding(0, dp(16), 0, 0) })
         for (item in recent) inboxBox.addView(TextView(this).apply {
             val sent = if (item.status == Status.RAN) item.edited ?: item.preview else item.preview
-            text = "${if (item.status == Status.RAN) "sent" else item.status.name.lowercase().replace('_', ' ')} · ${item.label.ifEmpty { item.kind }}${if (sent.isNotEmpty()) " · " + sent.take(60) else ""}${item.failure?.let { " · $it" } ?: ""}"
+            text = "${if (item.status == Status.RAN) (if (item.plan != null) "done" else "sent") else item.status.name.lowercase().replace('_', ' ')} · ${item.label.ifEmpty { item.kind }}${if (sent.isNotEmpty()) " · " + sent.take(60) else ""}${item.failure?.let { " · $it" } ?: ""}"
             textSize = 14f; setTextColor(mutedColor()); setPadding(0, dp(4), 0, 0)
         })
     }
@@ -190,7 +190,7 @@ class MainActivity : Activity() {
         // Equal shares of the row: wrapped content cut "Deny" in half on a narrow screen.
         fun choice(label: String, onClick: () -> Unit) = row.addView(Button(this).apply { text = label; isAllCaps = false; textSize = 14f; minWidth = 0; minimumWidth = 0; minHeight = dp(56); setOnClickListener { onClick() } }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         choice("Approve") { inbox.approve(item.id) }
-        choice("Edit") { edit(item) }
+        if (item.plan == null) choice("Edit") { edit(item) }
         choice("Deny") { inbox.deny(item.id) }
         inboxBox.addView(row)
     }

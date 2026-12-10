@@ -15,6 +15,8 @@ data class GateRequest(
     val screen: String? = null,
     /** True when the notification being answered belongs to a group chat, whose title is a name anyone can set. */
     val group: Boolean = false,
+    /** True when the calendar event would have guests, who an add, move or delete would notify. */
+    val guests: Boolean = false,
 )
 
 sealed interface Verdict {
@@ -27,10 +29,13 @@ sealed interface Verdict {
 
 /** Every tool call passes Gate.decide; nothing reaches the phone without its verdict. */
 object Gate {
-    private val READ = setOf("observe_screen", "screenshot", "list_apps", "read_notifications", "find_contact")
+    private val READ = setOf("observe_screen", "screenshot", "list_apps", "read_notifications", "find_contact", "calendar_events")
     // Bookkeeping with the owner's inbox; they never touch the phone.
     private val INBOX = setOf("record_done", "check_approval")
     private const val REPLY = "reply_notification"
+    // Done at once and shown to the owner with Undo, unless guests would be told.
+    private val DONE_THEN_SHOWN = setOf("calendar_add", "calendar_move", "set_alarm", "set_timer", "cancel_alarm")
+    private const val DELETE_EVENT = "calendar_delete"
     private val NAVIGATE = setOf("back", "home", "open_app")
     private val MIDDLE = setOf("tap", "type", "swipe")
 
@@ -69,6 +74,8 @@ object Gate {
     fun decide(req: GateRequest, rules: Rules): Verdict {
         val tool = req.tool
         if (tool == REPLY) return reply(req, rules)
+        if (tool == DELETE_EVENT) return Verdict.Ask("deleting a calendar event")
+        if (tool in DONE_THEN_SHOWN) return if (req.guests) Verdict.Ask("an event with guests would tell them") else Verdict.Allow
         if (tool !in READ && tool !in INBOX && tool !in NAVIGATE && tool !in MIDDLE) return Verdict.Refuse("unknown tool")
 
         // type() appends to the field, so what must pass is the text the field would then hold.

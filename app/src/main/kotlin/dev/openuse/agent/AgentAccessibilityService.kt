@@ -17,6 +17,7 @@ class AgentAccessibilityService : AccessibilityService() {
             { Rules.load(filesDir).also { Batches.ensure(this, it) } },
             InboxHolder.get(this),
             FileAuditLog(File(filesDir, "audit.log")),
+            planner = AndroidPlanner(this),
         )
         Batches.ensure(this, Rules.load(filesDir))
         Summon.notify(this)
