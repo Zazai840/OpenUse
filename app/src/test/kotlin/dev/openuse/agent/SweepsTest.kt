@@ -52,7 +52,7 @@ class SweepsTest {
     }
 
     @Test fun digestNamesWaitingDoneAndWhatWasSkipped() {
-        assertEquals("3 waiting · 1 done · 2 email for you · sweep held, Mac off", Sweeps.digest(3, 1, 2, "sweep held, Mac off"))
+        assertEquals("3 waiting · 1 done · 2 new email · sweep held, Mac off", Sweeps.digest(3, 1, 2, "sweep held, Mac off"))
         assertEquals("1 waiting", Sweeps.digest(1, 0, 0, null))
         assertNull(Sweeps.digest(0, 0, 0, null))
     }
