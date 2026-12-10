@@ -48,6 +48,8 @@ class McpHandler(private val tools: Tools) {
  * is required; the Host and Origin checks stop a web page in a browser from reaching it too.
  */
 class McpHttpServer(private val handler: McpHandler, private val token: String, private val port: Int = 8765) {
+    init { require(token.isNotBlank()) { "an empty token would accept any caller" } }
+
     private var server: ServerSocket? = null
     private val pool = Executors.newCachedThreadPool()
 
@@ -114,4 +116,13 @@ class McpHttpServer(private val handler: McpHandler, private val token: String, 
     private fun constantTimeEquals(a: String, b: String) = MessageDigest.isEqual(a.toByteArray(), b.toByteArray())
 
     private companion object { const val MAX_BODY = 1_000_000 }
+}
+
+/** The access token, created on first use; a file left empty by a crash is replaced, never trusted. */
+fun loadToken(file: java.io.File): String {
+    file.takeIf { it.exists() }?.readText()?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+    val token = ByteArray(32).also(java.security.SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
+    val tmp = java.io.File(file.path + ".tmp").also { it.writeText(token) }
+    check(tmp.renameTo(file)) { "could not save the token" }
+    return token
 }

@@ -13,6 +13,7 @@ interface Phone {
     fun tap(x: Int, y: Int): Boolean
     fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, ms: Long): Boolean
     fun type(text: String): Boolean
+    fun dismissShade()
     fun back(): Boolean
     fun home(): Boolean
     fun openApp(pkg: String, url: String?): Boolean
@@ -82,7 +83,7 @@ class Tools(
             else -> GateRequest(name, foreground = phone.foreground())
         }
         entry.put("app", req.target?.pkg ?: req.foreground ?: "")
-        req.target?.labels?.takeIf { it.isNotEmpty() }?.let { entry.put("label", it.first().take(80)) }
+        req.target?.let(Gate::display)?.let { entry.put("label", it.take(80)) }
         // Typed text is never logged: it may be a password or a private message.
         req.text?.let { entry.put("text_len", it.length) }
         req.url?.let { entry.put("url", it.take(200)) }
@@ -102,6 +103,8 @@ class Tools(
                     return ToolResult("denied: the owner did not approve; nothing was done", isError = true)
                 }
                 entry.put("approval", "approved")
+                // The owner may have answered from the pulled-down shade, which would take the tap and hide the target.
+                phone.dismissShade()
                 // The screen may have changed while the owner decided; approval covers only what was asked.
                 if (name == "tap" || name == "swipe") {
                     val x = if (name == "tap") a.getInt("x") else a.getInt("x1")

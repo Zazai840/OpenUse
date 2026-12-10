@@ -84,7 +84,8 @@ class AndroidPhone(private val svc: AgentAccessibilityService) : Phone {
     override fun focusedField(): Target? {
         val n = svc.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return null
         // The field's current text is left out: typing "send" must not make the next call a send.
-        return Target(n.packageName?.toString(), listOfNotNull(n.hintText?.toString(), n.contentDescription?.toString(), n.viewIdResourceName), n.isPassword)
+        val current = if (n.isShowingHintText) "" else n.text?.toString().orEmpty()
+        return Target(n.packageName?.toString(), listOfNotNull(n.hintText?.toString(), n.contentDescription?.toString(), n.viewIdResourceName), n.isPassword, current)
     }
 
     override fun tap(x: Int, y: Int) = gesture(Path().apply { moveTo(x.toFloat(), y.toFloat()) }, 50)
@@ -108,6 +109,10 @@ class AndroidPhone(private val svc: AgentAccessibilityService) : Phone {
         val current = if (n.isShowingHintText) "" else n.text?.toString().orEmpty()
         val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, current + text) }
         return n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+
+    override fun dismissShade() {
+        if (svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)) Thread.sleep(SHADE_ANIMATION_MS)
     }
 
     override fun back() = svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
@@ -154,5 +159,6 @@ class AndroidPhone(private val svc: AgentAccessibilityService) : Phone {
             "${n.packageName} | ${e.getCharSequence("android.title") ?: ""} | ${e.getCharSequence("android.text") ?: ""}"
         }
 
-    private companion object { const val MAX_NODES = 400 }
+    private companion object { const val MAX_NODES = 400
+        const val SHADE_ANIMATION_MS = 400L }
 }

@@ -1,5 +1,5 @@
 #!/bin/sh
-# OpenUse build 1: make an Android phone or emulator agent-ready from a Mac, over ADB.
+# OpenUse setup: make an Android phone or emulator agent-ready from a Mac, over ADB.
 #   ./setup.sh [install]            install the app and Shizuku, grant access, start the bridge, run doctor
 #   ./setup.sh doctor               report each grant, exit 1 if any is red
 #   ./setup.sh pair HOST:PORT CODE  pair with a phone over wireless debugging (once)

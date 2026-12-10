@@ -26,6 +26,7 @@ class ToolsTest {
         override fun tap(x: Int, y: Int) = true.also { done += "tap $x,$y" }
         override fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, ms: Long) = true.also { done += "swipe" }
         override fun type(text: String) = true.also { done += "type" }
+        override fun dismissShade() { done += "dismiss" }
         override fun back() = true.also { done += "back" }
         override fun home() = true.also { done += "home" }
         override fun openApp(pkg: String, url: String?) = true.also { done += "open $pkg $url" }
@@ -58,7 +59,7 @@ class ToolsTest {
         approve = true
         val r = tools().call("tap", args("""{"x":900,"y":2200}"""))
         assertFalse(r.isError)
-        assertEquals(listOf("tap 900,2200"), phone.done)
+        assertEquals(listOf("dismiss", "tap 900,2200"), phone.done)
         assertEquals("approved", JSONObject(log.single()).getString("approval"))
     }
 
@@ -68,7 +69,14 @@ class ToolsTest {
         phone.onTargetCall = { if (++calls == 2) phone.sendButton = Target(messages, listOf("Pay £50")) }
         val r = tools().call("tap", args("""{"x":900,"y":2200}"""))
         assertTrue(r.isError)
-        assertEquals(emptyList<String>(), phone.done)
+        assertEquals(listOf("dismiss"), phone.done)
+    }
+
+    @Test fun theApprovalNamesTheButtonNotItsViewId() {
+        phone.sendButton = Target(messages, listOf("$messages:id/send_message_button", "Send"))
+        tools().call("tap", args("""{"x":1,"y":2}"""))
+        assertEquals("Send", JSONObject(log.single()).getString("label"))
+        assertTrue(asked.single().contains("\"Send\""))
     }
 
     @Test fun listedAppMiddleActionRunsWithoutAsking() {
@@ -111,6 +119,15 @@ class ToolsTest {
         val shot = JSONObject(h.handle("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"screenshot","arguments":{}}}""")!!)
         assertEquals("AQID", shot.getJSONObject("result").getJSONArray("content").getJSONObject(1).getString("data"))
         assertTrue(JSONObject(h.handle("garbage")!!).has("error"))
+    }
+
+    @Test fun aBlankTokenFileIsReplacedAndABlankTokenNeverStartsTheServer() {
+        val f = java.io.File.createTempFile("token", "").also { it.deleteOnExit() }
+        f.writeText("")
+        val t = loadToken(f)
+        assertEquals(64, t.length)
+        assertEquals(t, loadToken(f))
+        assertTrue(runCatching { McpHttpServer(McpHandler(tools()), "", port = 0) }.isFailure)
     }
 
     @Test fun httpServerRequiresTheTokenAndALocalHost() {

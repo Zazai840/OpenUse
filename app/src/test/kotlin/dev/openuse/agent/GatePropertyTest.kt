@@ -11,7 +11,7 @@ class GatePropertyTest {
     private val seed = 231
     private val cases = 5000
     private val benign = listOf("search", "message", "start", "chat", "wifi", "alarm", "add", "open", "settings", "item", "button", "layout", "text", "express", "more", "options")
-    private val sensitiveWords = listOf("send", "pay", "buy", "delete", "remove", "call", "dial", "log in", "login", "sign in", "password", "checkout", "post", "uninstall")
+    private val sensitiveWords = listOf("send", "pay", "buy", "delete", "remove", "call", "dial", "log in", "login", "sign in", "password", "checkout", "post", "uninstall", "book", "reserve", "trash", "discard", "place your order", "complete order")
     private val apps = listOf("com.android.settings", "com.google.android.apps.messaging", "com.shop.app", "com.bank.app", "com.google.android.deskclock")
 
     private fun r(rnd: Random) = Rules(
@@ -22,11 +22,13 @@ class GatePropertyTest {
     // Writes a word the way real labels do: plain, upper, snake_case in a resource id, or camelCase.
     private fun styled(word: String, others: List<String>, rnd: Random): String {
         val parts = others.toMutableList().also { it.add(rnd.nextInt(it.size + 1), word) }
-        return when (rnd.nextInt(4)) {
+        return when (rnd.nextInt(6)) {
+            4 -> parts.joinToString(" ") + " £4.99/month"
+            5 -> "2/3 " + parts.joinToString(" ") + " to Mum/Dad"
             0 -> parts.joinToString(" ")
             1 -> parts.joinToString(" ").uppercase()
             2 -> "com.x.app:id/" + parts.joinToString("_").replace(' ', '_')
-            else -> parts.joinToString("") { it.replaceFirstChar(Char::uppercase).replace(" ", "") }.replaceFirstChar(Char::lowercase)
+            else -> parts.flatMap { it.split(" ") }.joinToString("") { it.replaceFirstChar(Char::uppercase) }.replaceFirstChar(Char::lowercase)
         }
     }
 
@@ -66,6 +68,9 @@ class GatePropertyTest {
             val typed = Gate.decide(GateRequest("type", Target(apps[0], listOf("field")), apps[0], text = url), rules.copy(allowedApps = apps.toSet()))
             assertTrue("$url listed=$listed open=$viaOpen", (viaOpen is Verdict.Refuse) == !listed)
             assertTrue("$url listed=$listed typed=$typed", (typed is Verdict.Refuse) == !listed)
+            val cut = rnd.nextInt(url.length + 1)
+            val split = Gate.decide(GateRequest("type", Target(apps[0], listOf("field"), current = url.take(cut)), apps[0], text = url.drop(cut)), rules.copy(allowedApps = apps.toSet()))
+            assertTrue("$url cut at $cut listed=$listed split=$split", (split is Verdict.Refuse) == !listed)
         }
     }
 

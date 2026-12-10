@@ -39,6 +39,37 @@ class GateTest {
         }
     }
 
+    @Test fun slashesInRealLabelsDoNotHideTheSensitiveWord() {
+        val cases = mapOf(
+            Sensitive.PAY to listOf("Subscribe £4.99/month", "Buy now £9.99/mo", "Place your order", "Complete order", "Book", "Reserve table"),
+            Sensitive.DELETE to listOf("Delete 2/3 photos", "Move to Trash", "Discard draft"),
+            Sensitive.SEND to listOf("Send to Mum/Dad"),
+        )
+        for ((kind, labels) in cases) for (label in labels) assertEquals(label, kind, Gate.classify(Target(messages, listOf(label))))
+    }
+
+    @Test fun anUnknownWindowOrNoFocusedFieldIsRefused() {
+        assertTrue(Gate.decide(GateRequest("tap", Target(null, listOf("Search")), messages), rules) is Verdict.Refuse)
+        assertTrue(Gate.decide(GateRequest("tap", null, messages), rules) is Verdict.Refuse)
+        assertTrue(Gate.decide(GateRequest("swipe", null, messages), rules) is Verdict.Refuse)
+        assertTrue(Gate.decide(GateRequest("type", null, messages, text = "hi"), rules) is Verdict.Refuse)
+    }
+
+    @Test fun textTypedInPiecesIsCheckedAsTheFieldWouldHoldIt() {
+        fun typing(current: String, text: String) = Gate.decide(GateRequest("type", Target(messages, listOf("Text message"), current = current), messages, text = text), rules)
+        assertTrue(typing("tel", ":112") is Verdict.Refuse)
+        assertTrue(typing("*#06", "#") is Verdict.Refuse)
+        assertEquals(Verdict.Allow, typing("ht", "tps://example.com"))
+        assertEquals(Verdict.Allow, typing("Back at ", "5:30"))
+    }
+
+    @Test fun displayLabelPrefersTheMatchingTextOverAnId() {
+        val t = Target(messages, listOf("$messages:id/express_sign_in_layout", "Use without an account", "Sign in"))
+        assertEquals("Sign in", Gate.display(t))
+        assertEquals("Wi-Fi", Gate.display(Target(messages, listOf("x:id/title", "Wi-Fi"))))
+        assertEquals("x:id/title", Gate.display(Target(messages, listOf("x:id/title"))))
+    }
+
     @Test fun passwordFieldIsALoginEvenWithAPlainLabel() {
         assertEquals(Sensitive.LOGIN, Gate.classify(Target("com.shop.app", listOf("Enter text"), isPassword = true)))
     }

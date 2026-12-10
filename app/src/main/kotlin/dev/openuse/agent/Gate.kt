@@ -2,8 +2,8 @@ package dev.openuse.agent
 
 enum class Sensitive { PAY, SEND, DELETE, CALL, LOGIN }
 
-/** Where a tap or typed text would land: the window's package and every label on the target. */
-data class Target(val pkg: String?, val labels: List<String>, val isPassword: Boolean = false)
+/** Where a tap or typed text would land: the window's package, every label on the target and, for a field, its current text. */
+data class Target(val pkg: String?, val labels: List<String>, val isPassword: Boolean = false, val current: String = "")
 
 data class GateRequest(
     val tool: String,
@@ -29,9 +29,9 @@ object Gate {
     private val PROTECTED_WINDOWS = setOf("com.android.systemui", "dev.openuse.agent")
 
     private val SENSITIVE = listOf(
-        Sensitive.PAY to Regex("""\b(pay|payment|buy|purchase|checkout|check out|place order|order now|subscribe|donate|transfer|tip)\b"""),
+        Sensitive.PAY to Regex("""\b(pay|payment|buy|purchase|checkout|check out|order|book|reserve|subscribe|donate|transfer|tip)\b"""),
         Sensitive.SEND to Regex("""\b(send|post|publish|reply|forward|submit)\b"""),
-        Sensitive.DELETE to Regex("""\b(delete|remove|erase|uninstall|reset|wipe)\b"""),
+        Sensitive.DELETE to Regex("""\b(delete|remove|erase|uninstall|reset|wipe|trash|discard)\b"""),
         Sensitive.CALL to Regex("""\b(call|dial|ring)\b"""),
         Sensitive.LOGIN to Regex("""\b(log ?in|log ?on|sign ?in|password|passcode)\b"""),
     )
@@ -40,7 +40,15 @@ object Gate {
 
     /** Lowercases and turns ids like com.app:id/btn_sendMessage into words so \b matches. */
     internal fun words(label: String): String =
-        label.substringAfterLast('/').replace(Regex("""([a-z])([A-Z])"""), "$1 $2").replace(Regex("""[_\-.:]"""), " ").lowercase()
+        (if (isId(label)) label.substringAfterLast('/') else label).replace(Regex("""([a-z])([A-Z])"""), "$1 $2").replace(Regex("""[_\-.:]"""), " ").lowercase()
+
+    // A slash is only a resource-id separator in labels like pkg:id/name; "£4.99/month" and "Mum/Dad" are text.
+    private fun isId(label: String) = ":id/" in label
+
+    /** The label to show the owner: the one that matched, else visible text, else an id. */
+    fun display(target: Target): String? =
+        target.labels.firstOrNull { !isId(it) && classify(Target(target.pkg, listOf(it))) != null }
+            ?: target.labels.firstOrNull { !isId(it) } ?: target.labels.firstOrNull()
 
     fun classify(target: Target?): Sensitive? {
         if (target == null) return null
@@ -53,13 +61,14 @@ object Gate {
         val tool = req.tool
         if (tool !in READ && tool !in NAVIGATE && tool !in MIDDLE) return Verdict.Refuse("unknown tool")
 
-        val urls = listOfNotNull(req.url, req.text?.takeIf { looksLikeUrl(it) })
+        // type() appends to the field, so what must pass is the text the field would then hold.
+        val urls = listOfNotNull(req.url, req.text?.let { (req.target?.current ?: "") + it }?.takeIf { looksLikeUrl(it) })
         for (u in urls) urlRefusal(u, rules)?.let { return Verdict.Refuse(it) }
 
         if (tool in READ || tool in NAVIGATE) return Verdict.Allow
 
-        val pkg = req.target?.pkg ?: req.foreground
-        if (pkg == null) return Verdict.Refuse("no app window to act in")
+        // Fail closed: a point with no window, or a window the service cannot read, is never "the foreground app".
+        val pkg = req.target?.pkg ?: return Verdict.Refuse("no readable window at the target")
         if (pkg in PROTECTED_WINDOWS) return Verdict.Refuse("agents cannot act in $pkg")
 
         classify(req.target)?.let { return Verdict.Ask("${it.name.lowercase()} action in $pkg") }
