@@ -122,6 +122,10 @@
             android:name=".BatchReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".SweepReceiver"
+            android:exported="false" />
+
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

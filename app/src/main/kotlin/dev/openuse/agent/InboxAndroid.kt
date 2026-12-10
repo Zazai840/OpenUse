@@ -35,7 +35,7 @@ object Notifier {
 
     // Approving from a notification would mean answering without reading the draft, so these only open the inbox.
     fun urgent(ctx: Context, item: Item) = post(ctx, URGENT, NotificationManager.IMPORTANCE_HIGH, 1000 + item.id, "Needs you soon: ${item.label}", item.preview.ifEmpty { item.app })
-    fun batch(ctx: Context, waiting: Int) = post(ctx, BATCH, NotificationManager.IMPORTANCE_DEFAULT, 1, "Your inbox", if (waiting == 1) "1 item waiting for you" else "$waiting items waiting for you")
+    fun batch(ctx: Context, digest: String) = post(ctx, BATCH, NotificationManager.IMPORTANCE_DEFAULT, 1, "Your inbox", digest)
 }
 
 /** Schedules the next batch notification. Inexact (a one-minute window) so no exact-alarm permission is needed. */
@@ -51,6 +51,7 @@ object Batches {
         val pi = PendingIntent.getBroadcast(ctx, 0, Intent(ctx, BatchReceiver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val next = Inbox.nextBatch(System.currentTimeMillis(), rules.batchTimes, ZoneId.systemDefault())
         if (next == null) alarms.cancel(pi) else alarms.setWindow(AlarmManager.RTC_WAKEUP, next, 60_000, pi)
+        Sweeps.arm(ctx, rules.batchTimes)
     }
 
     @Synchronized fun forget() { scheduledFor = null }
@@ -58,8 +59,11 @@ object Batches {
 
 class BatchReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val waiting = InboxHolder.get(context).pending().size
-        if (waiting > 0) Notifier.batch(context, waiting)
+        val inbox = InboxHolder.get(context)
+        val notes = Sweeps.notes(context)
+        val held = if (TaskRunner.heldText(context) == Sweeps.PROMPT) "sweep held, Mac off" else null
+        Sweeps.digest(inbox.pending().size, Sweeps.doneSince(inbox.all(), notes.since), notes.email, notes.skipped ?: held)?.let { Notifier.batch(context, it) }
+        notes.reset()
         Batches.forget()
         Batches.ensure(context, Rules.load(context.filesDir))
     }
