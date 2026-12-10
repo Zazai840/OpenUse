@@ -88,7 +88,7 @@ class AndroidPhone(private val svc: AgentAccessibilityService) : Phone {
     }
 
     // Asked of the active app window: with the soft keyboard up, the keyboard's own window reports input focus.
-    // refresh(): the service only listens to window changes, so a cached node keeps the field's old text after typing.
+    // refresh() bypasses the node cache: a gate or write read of the field must see the text just typed, not a cached copy.
     private fun focusedInput() = svc.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.also { it.refresh() }
 
     override fun focusedField(): Target? {
