@@ -2,6 +2,10 @@ package dev.openuse.agent
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /** The phone as the tools see it; AndroidPhone implements it, tests fake it. */
 interface Phone {
@@ -41,6 +45,8 @@ class Tools(
     private val inbox: Inbox,
     private val log: AuditLog,
     private val now: () -> Long = System::currentTimeMillis,
+    private val planner: Planner = NoPlanner,
+    private val zone: ZoneId = ZoneId.systemDefault(),
 ) {
     val definitions: JSONArray = JSONArray().apply {
         fun tool(name: String, desc: String, vararg props: Pair<String, String>) = put(JSONObject().apply {
@@ -63,6 +69,13 @@ class Tools(
         tool("read_notifications", "Read the active notifications, one per line: key, package, title (the sender), text, and reply (a reply box exists) or no-reply, separated by tabs.")
         tool("reply_notification", "Reply to a notification through its own reply box (key from read_notifications). A send: it parks the draft in the owner's inbox and the phone sends it when they approve, even after you have finished, so do not wait or repeat it. A standing rule for that sender sends it at once.", "key" to "string", "text" to "string")
         tool("find_contact", "Find contacts by name (display names only, up to 10). Read-only; needs contacts access.", "name" to "string")
+        tool("calendar_events", "List calendar events overlapping a time range, one per line: id, title, start, end, guests (tab separated, local time). from and to look like 2026-12-11T09:00; at most 31 days, 100 events.", "from" to "string", "to" to "string")
+        tool("calendar_add", "Add a calendar event (local times like 2026-12-11T14:00). Done at once and shown to the owner with Undo. With guests (comma separated addresses) it only parks: the phone adds it and invites them when the owner approves, so do not wait or repeat it.", "title" to "string", "start" to "string", "end" to "string", "guests?" to "string")
+        tool("calendar_move", "Move an event (id from calendar_events) to a new start and end. Done at once and shown with Undo; an event with guests parks instead and the phone moves it when the owner approves. Repeating or all-day events are refused.", "id" to "integer", "start" to "string", "end" to "string")
+        tool("calendar_delete", "Delete an event (id from calendar_events). Always parks for the owner; the phone deletes it when they approve, so do not wait or repeat it.", "id" to "integer")
+        tool("set_alarm", "Set an alarm in the phone's clock app at a time of day like 07:30. Done at once and shown with Undo.", "time" to "string", "label?" to "string")
+        tool("set_timer", "Start a timer in the phone's clock app. Done at once and shown to the owner.", "seconds" to "integer", "label?" to "string")
+        tool("cancel_alarm", "Cancel the alarm at a time of day like 07:30 in the clock app. Done at once and shown with Undo, which sets it again.", "time" to "string")
         tool("record_done", "Tell the owner about a reversible thing you already did (e.g. moved an appointment). It appears in their inbox with an Undo button.", "summary" to "string", "undo_hint?" to "string")
         tool("check_approval", "Ask what the owner decided about a parked item: pending, approved, denied, edited (with their text), expired, undo_requested, ran (the phone did it for the owner) or failed (the phone could not).", "id" to "integer")
     }
@@ -110,9 +123,75 @@ class Tools(
         }
     }
 
+    private fun stamp(s: String): Long = LocalDateTime.parse(s.trim()).atZone(zone).toInstant().toEpochMilli()
+    private fun iso(ms: Long): String = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm").format(java.time.Instant.ofEpochMilli(ms).atZone(zone))
+    private fun clean(s: String, max: Int = 100) = cleanText(s, max)
+
+    private fun plan(name: String, a: JSONObject, entry: JSONObject, rules: Rules): ToolResult {
+        entry.put("app", "calendar")
+        if (name == "calendar_events") {
+            val from = stamp(a.getString("from")); val to = stamp(a.getString("to"))
+            if (to <= from || to - from > 31 * DAY) return ToolResult("the range must be 1 minute to 31 days", true)
+            if (Gate.decide(GateRequest(name), rules) != Verdict.Allow) return ToolResult("refused", true)
+            entry.put("decision", "allow")
+            return ToolResult(planner.events(from, to).take(100).joinToString("\n") { listOf(it.id, clean(it.title), iso(it.start), iso(it.end), it.guests.joinToString(",")).joinToString("\t") }.ifEmpty { "no events" })
+        }
+        // The event is read once, here: what the owner sees, what the gate judges and what runs all come from this one reading.
+        val event = if (name == "calendar_move" || name == "calendar_delete") planner.event(a.getLong("id")) ?: return ToolResult("no such event; calendar_events again", true) else null
+        if (event != null && (event.recurring || event.allDay)) return ToolResult("repeating and all-day events are not changed by the agent", true)
+        val act: PlanAction = when (name) {
+            "calendar_add" -> {
+                val (s, e) = a.getString("start").let(::stamp) to a.getString("end").let(::stamp)
+                if (e <= s || e - s > 7 * DAY) return ToolResult("an event must end after it starts and last at most 7 days", true)
+                val guests = a.optString("guests").split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                if (guests.size > 20 || guests.any { !EMAIL.matches(it) }) return ToolResult("guests must be up to 20 email addresses, comma separated", true)
+                if (a.getString("title").isBlank()) return ToolResult("an event needs a title", true)
+                PlanAction("add", title = clean(a.getString("title")), start = s, end = e, guests = guests)
+            }
+            "calendar_move" -> {
+                val (s, e) = a.getString("start").let(::stamp) to a.getString("end").let(::stamp)
+                if (e <= s || e - s > 7 * DAY) return ToolResult("an event must end after it starts and last at most 7 days", true)
+                PlanAction("move", event!!.id, clean(event.title), s, e, event.guests, event.start, event.end)
+            }
+            "calendar_delete" -> PlanAction("delete", event!!.id, clean(event.title), guests = event.guests, expectStart = event.start, expectEnd = event.end)
+            "set_alarm" -> time(a.getString("time")).let { PlanAction("set_alarm", hour = it.hour, minute = it.minute, label = alarmLabel(a)) }
+            "cancel_alarm" -> time(a.getString("time")).let { PlanAction("dismiss_alarm", hour = it.hour, minute = it.minute) }
+            else -> a.getInt("seconds").let { if (it !in 1..DAY / 1000) return ToolResult("a timer is 1 second to 24 hours", true) else PlanAction("set_timer", seconds = it, label = alarmLabel(a)) }
+        }
+        entry.put("text_len", act.title.length)
+        val words = act.describe(zone)
+        when (val v = Gate.decide(GateRequest(name, guests = act.guests.isNotEmpty()), rules)) {
+            is Verdict.Ask -> {
+                entry.put("decision", "ask")
+                val item = inbox.park(Inbox.key(name, null, "calendar", words, null, act.id.toString()), "calendar", "calendar", name.removePrefix("calendar_").replaceFirstChar { it.uppercase() } + " event", words, null, plan = act)
+                entry.put("approval", "parked").put("item", item.id)
+                return ToolResult("parked: item ${item.id} waits in the owner's inbox (${v.reason}); nothing was done. When they approve, the phone does this itself: do not repeat it and do not wait. check_approval ${item.id} shows what happened.")
+            }
+            is Verdict.Allow -> entry.put("decision", "allow")
+            else -> return ToolResult("refused", true)
+        }
+        // The undo is made from what is read now, so it can only restore this change.
+        val undo: PlanAction? = when (name) {
+            "calendar_add" -> PlanAction("delete", planner.insert(act.title, act.start, act.end, act.guests), act.title, expectStart = act.start, expectEnd = act.end)
+            "calendar_move" -> PlanAction("move", act.id, act.title, act.expectStart, act.expectEnd, expectStart = act.start, expectEnd = act.end)
+            "set_alarm" -> PlanAction("dismiss_alarm", label = act.label)
+            "cancel_alarm" -> PlanAction("set_alarm", hour = act.hour, minute = act.minute, label = alarmLabel(a))
+            else -> null
+        }
+        if (name != "calendar_add") PlanRunner.run(planner, act)?.let { return ToolResult("not done: $it", true) }
+        val shown = inbox.record(Status.DONE, "calendar", "calendar", name, act.describe(zone, past = true), undo = undo)
+        return ToolResult("done and shown to the owner as item ${shown.id}${if (undo != null) "; they can Undo it" else ""}")
+    }
+
+    private fun time(s: String): LocalTime = LocalTime.parse(s.trim())
+    // Unique per alarm, so an Undo dismisses exactly the alarm OpenUse set and never another one that shares a label.
+    private fun alarmLabel(a: JSONObject) = "OpenUse" + a.optString("label").let { if (it.isBlank()) "" else " " + clean(it, 40) } + " " + (now() + seq++).toString(36).takeLast(6)
+    private var seq = 0L
+
     private fun run(name: String, a: JSONObject, entry: JSONObject): ToolResult {
         val rules = rules()
         if (name == "reply_notification") return reply(a, entry, rules)
+        if (name == "calendar_events" || name in PLAN_TOOLS) return plan(name, a, entry, rules)
         val base = when (name) {
             "tap" -> GateRequest(name, phone.targetAt(a.getInt("x"), a.getInt("y")), phone.foreground())
             "swipe" -> GateRequest(name, phone.targetAt(a.getInt("x1"), a.getInt("y1")), phone.foreground())
@@ -188,6 +267,12 @@ class Tools(
         else -> ToolResult(phone.notifications().joinToString("\n") { n ->
             listOf(n.key, n.pkg, n.title, n.text, if (n.canReply) "reply" else "no-reply").joinToString("\t") { Gate.oneLine(it).replace('\t', ' ') }
         }.ifEmpty { "no notifications" })
+    }
+
+    private companion object {
+        const val DAY = 24 * 60 * 60 * 1000L
+        val PLAN_TOOLS = setOf("calendar_add", "calendar_move", "calendar_delete", "set_alarm", "set_timer", "cancel_alarm")
+        val EMAIL = Regex("""[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+""")
     }
 
     private fun done(ok: Boolean, word: String) = if (ok) ToolResult(word) else ToolResult("$word failed", true)

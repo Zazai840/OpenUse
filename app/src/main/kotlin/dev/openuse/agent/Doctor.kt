@@ -33,6 +33,7 @@ object Doctor {
             Check("Shizuku installed", shizukuInstalled),
             Check("Shizuku bridge running", Shizuku.pingBinder()),
             Check("Contacts access granted", context.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED),
+            Check("Calendar access granted", listOf(android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.WRITE_CALENDAR).all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }),
             Check(
                 "Shizuku permission granted to OpenUse",
                 context.checkSelfPermission(SHIZUKU_PERMISSION) == PackageManager.PERMISSION_GRANTED,

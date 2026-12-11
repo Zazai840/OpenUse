@@ -154,9 +154,10 @@ class MainActivity : Activity() {
             inboxBox.addView(TextView(this).apply { text = if (pending.size == 1) "1 waiting" else "${pending.size} waiting"; textSize = 14f; setTextColor(mutedColor()) })
             card(pending.first())
         }
+        // Undo is offered only where the phone can reverse it: nothing reads an agent-asked undo for calendar and clock items.
         for (item in inbox.all().filter { it.status == Status.DONE }) {
             inboxBox.addView(TextView(this).apply { text = "Done: ${item.preview}"; textSize = 14f; setTextColor(primaryColor()); setPadding(0, dp(12), 0, 0) })
-            inboxBox.addView(Button(this).apply { text = "Undo"; isAllCaps = false; minHeight = dp(48); setOnClickListener { inbox.undo(item.id) } })
+            if (item.kind != "calendar" || item.undo != null) inboxBox.addView(Button(this).apply { text = "Undo"; isAllCaps = false; minHeight = dp(48); setOnClickListener { inbox.undo(item.id) } })
         }
         recentlyHandled()
     }
@@ -167,7 +168,7 @@ class MainActivity : Activity() {
         inboxBox.addView(TextView(this).apply { text = "Recently handled"; textSize = 14f; setTextColor(mutedColor()); setPadding(0, dp(16), 0, 0) })
         for (item in recent) inboxBox.addView(TextView(this).apply {
             val sent = if (item.status == Status.RAN) item.edited ?: item.preview else item.preview
-            text = "${if (item.status == Status.RAN) "sent" else item.status.name.lowercase().replace('_', ' ')} · ${item.label.ifEmpty { item.kind }}${if (sent.isNotEmpty()) " · " + sent.take(60) else ""}${item.failure?.let { " · $it" } ?: ""}"
+            text = "${if (item.status == Status.RAN) (if (item.plan != null) "done" else "sent") else item.status.name.lowercase().replace('_', ' ')} · ${item.label.ifEmpty { item.kind }}${if (sent.isNotEmpty()) " · " + sent.take(60) else ""}${item.failure?.let { " · $it" } ?: ""}"
             textSize = 14f; setTextColor(mutedColor()); setPadding(0, dp(4), 0, 0)
         })
     }
@@ -190,7 +191,7 @@ class MainActivity : Activity() {
         // Equal shares of the row: wrapped content cut "Deny" in half on a narrow screen.
         fun choice(label: String, onClick: () -> Unit) = row.addView(Button(this).apply { text = label; isAllCaps = false; textSize = 14f; minWidth = 0; minimumWidth = 0; minHeight = dp(56); setOnClickListener { onClick() } }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         choice("Approve") { inbox.approve(item.id) }
-        choice("Edit") { edit(item) }
+        if (item.plan == null) choice("Edit") { edit(item) }
         choice("Deny") { inbox.deny(item.id) }
         inboxBox.addView(row)
     }

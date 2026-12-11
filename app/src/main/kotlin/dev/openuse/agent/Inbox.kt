@@ -8,7 +8,7 @@ import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 
-enum class Status { PENDING, APPROVED, DENIED, EDITED, EXPIRED, CONSUMED, DONE, UNDO_REQUESTED, STANDING, RAN, FAILED }
+enum class Status { PENDING, APPROVED, DENIED, EDITED, EXPIRED, CONSUMED, DONE, UNDO_REQUESTED, STANDING, RAN, FAILED, UNDONE }
 
 /** What the phone itself does when the owner approves, with the agent session long gone: send [text] into the reply box of notification [key]. [sender], [pkg] and [shown] (the message being answered, as the owner saw it on the card) must still match it when it runs. */
 data class StoredAction(val key: String, val pkg: String, val sender: String, val text: String, val shown: String)
@@ -33,6 +33,10 @@ data class Item(
     val action: StoredAction? = null,
     /** Why a stored action did not run. */
     val failure: String? = null,
+    /** A calendar or clock change the phone makes on Approve; shown to the owner as [preview], never editable. */
+    val plan: PlanAction? = null,
+    /** How the phone reverses a DONE item when the owner taps Undo. */
+    val undo: PlanAction? = null,
 )
 
 /**
@@ -48,6 +52,8 @@ class Inbox(
     private val onUrgent: (Item) -> Unit = {},
     /** Runs a stored action with the text to use; returns null when it ran, else why it could not. */
     private val runner: (StoredAction) -> String? = { "nothing can run this" },
+    /** Runs a calendar or clock change; returns null when done, else why not. */
+    private val planRunner: (PlanAction) -> String? = { "nothing can run this" },
 ) {
     @Volatile var onChange: (() -> Unit)? = null
     private val items = load().toMutableList()
@@ -57,11 +63,11 @@ class Inbox(
 
     /** Parks the action unless the same one is already waiting. Returns the item the agent should poll. */
     @Synchronized
-    fun park(key: String, kind: String, app: String, label: String, preview: String, expiresInMinutes: Long?, action: StoredAction? = null): Item {
+    fun park(key: String, kind: String, app: String, label: String, preview: String, expiresInMinutes: Long?, action: StoredAction? = null, plan: PlanAction? = null): Item {
         sweep()
         items.firstOrNull { it.status == Status.PENDING && it.key == key }?.let { return it }
         val t = now()
-        val item = Item(nextId(), key, kind, app, label, preview.take(MAX_PREVIEW), t, Status.PENDING, expiresInMinutes?.takeIf { it > 0 }?.let { t + it * 60_000 }, action = action)
+        val item = Item(nextId(), key, kind, app, label, preview.take(MAX_PREVIEW), t, Status.PENDING, expiresInMinutes?.takeIf { it > 0 }?.let { t + it * 60_000 }, action = action, plan = plan)
         add(item, "park")
         if (item.expiresAt != null) onUrgent(item)
         return item
@@ -69,9 +75,9 @@ class Inbox(
 
     /** A reversible thing already done (DONE, owner may Undo) or sent under a standing rule (STANDING). */
     @Synchronized
-    fun record(status: Status, kind: String, app: String, label: String, summary: String, undoHint: String? = null, rule: String? = null): Item {
+    fun record(status: Status, kind: String, app: String, label: String, summary: String, undoHint: String? = null, rule: String? = null, undo: PlanAction? = null): Item {
         sweep()
-        val item = Item(nextId(), "", kind, app, label, summary.take(MAX_PREVIEW), now(), status, undoHint = undoHint?.take(MAX_PREVIEW))
+        val item = Item(nextId(), "", kind, app, label, summary.take(MAX_PREVIEW), now(), status, undoHint = undoHint?.take(MAX_PREVIEW), undo = undo)
         add(item, if (status == Status.STANDING) "standing" else "done", rule)
         return item
     }
@@ -79,7 +85,19 @@ class Inbox(
     @Synchronized fun approve(id: Int) = runStored(id, "approve", null) ?: decide(id, Status.PENDING, Status.APPROVED, "approve")
     @Synchronized fun deny(id: Int) = decide(id, Status.PENDING, Status.DENIED, "deny")
     @Synchronized fun edit(id: Int, text: String) = runStored(id, "edit", text.take(MAX_PREVIEW)) ?: decide(id, Status.PENDING, Status.EDITED, "edit") { it.copy(edited = text.take(MAX_PREVIEW)) }
-    @Synchronized fun undo(id: Int) = decide(id, Status.DONE, Status.UNDO_REQUESTED, "undo")
+
+    /** A DONE item with a phone-run undo is reversed by the phone, at most once; any other asks the agent to reverse it. */
+    @Synchronized
+    fun undo(id: Int): Boolean {
+        sweep()
+        val i = items.indexOfFirst { it.id == id && it.status == Status.DONE }
+        if (i < 0) return false
+        val undo = items[i].undo ?: return decide(id, Status.DONE, Status.UNDO_REQUESTED, "undo")
+        items[i] = items[i].copy(status = Status.UNDONE, resolvedAt = now())
+        logDecision("undo", items[i]); save()
+        finish(i, undo, "undo_failed", "undone")
+        return true
+    }
 
     /** True once per approval: the repeat of an approved action runs, a second repeat parks again. */
     @Synchronized
@@ -100,17 +118,24 @@ class Inbox(
     private fun runStored(id: Int, word: String, edited: String?): Boolean? {
         sweep()
         val i = items.indexOfFirst { it.id == id && it.status == Status.PENDING }
-        val action = items.getOrNull(i)?.action ?: return null
-        if (edited != null && edited.isBlank()) return false
-        val text = edited ?: action.text
-        items[i] = items[i].copy(status = Status.RAN, edited = edited, resolvedAt = now())
+        val item = items.getOrNull(i) ?: return null
+        val action = item.action
+        val plan = item.plan
+        if (action == null && plan == null) return null
+        if (edited != null && (plan != null || edited.isBlank())) return false
+        items[i] = item.copy(status = Status.RAN, edited = edited, resolvedAt = now())
         logDecision(word, items[i]); save()
-        val why = try { runner(action.copy(text = text)) } catch (e: Exception) { e.message ?: "it failed" }
+        finish(i, plan, "run_failed", "ran") { runner(action!!.copy(text = edited ?: action.text)) }
+        return true
+    }
+
+    // The item has already left its waiting state and been saved, so a crash or a second tap cannot run it twice.
+    private fun finish(i: Int, plan: PlanAction?, failWord: String, okWord: String, send: () -> String? = { null }) {
+        val why = try { if (plan != null) planRunner(plan) else send() } catch (e: Exception) { e.message ?: "it failed" }
         if (why != null) {
             items[i] = items[i].copy(status = Status.FAILED, failure = why.take(MAX_PREVIEW), resolvedAt = now())
-            logDecision("run_failed", items[i]); save()
-        } else logDecision("ran", items[i])
-        return true
+            logDecision(failWord, items[i]); save()
+        } else logDecision(okWord, items[i])
     }
 
     @Synchronized
@@ -119,8 +144,9 @@ class Inbox(
         return when (it.status) {
             Status.EDITED -> "edited: the owner changed it to: ${it.edited}. Nothing was sent; redo it with this text and park it again."
             Status.UNDO_REQUESTED -> "undo_requested: the owner wants this reversed${it.undoHint?.let { h -> " ($h)" } ?: ""}."
-            Status.RAN -> "ran: the owner approved and the phone sent it${it.edited?.let { " with the owner's own text" } ?: ""}. Nothing more to do; do not repeat it."
-            Status.FAILED -> "failed: the owner approved but the phone could not do it (${it.failure}). Nothing was sent."
+            Status.RAN -> if (it.plan != null) "ran: the owner approved and the phone did it. Nothing more to do; do not repeat it." else "ran: the owner approved and the phone sent it${it.edited?.let { " with the owner's own text" } ?: ""}. Nothing more to do; do not repeat it."
+            Status.UNDONE -> "undone: the owner reversed this and the phone did it. Do not redo it."
+            Status.FAILED -> if (it.undo != null) "failed: the owner tapped Undo but the phone could not reverse it (${it.failure}). It is still done." else "failed: the owner approved but the phone could not do it (${it.failure}). Nothing was sent."
             Status.APPROVED -> "approved: repeat the exact same action once, now."
             else -> it.status.name.lowercase()
         }
@@ -168,7 +194,7 @@ class Inbox(
         for (i in items) a.put(JSONObject().put("id", i.id).put("key", i.key).put("kind", i.kind).put("app", i.app).put("label", i.label)
             .put("preview", i.preview).put("createdAt", i.createdAt).put("status", i.status.name).put("expiresAt", i.expiresAt)
             .put("edited", i.edited).put("undoHint", i.undoHint).put("resolvedAt", i.resolvedAt)
-            .put("failure", i.failure).put("action", i.action?.let { a -> JSONObject().put("key", a.key).put("pkg", a.pkg).put("sender", a.sender).put("text", a.text).put("shown", a.shown) }))
+            .put("failure", i.failure).put("plan", i.plan?.toJson()).put("undo", i.undo?.toJson()).put("action", i.action?.let { a -> JSONObject().put("key", a.key).put("pkg", a.pkg).put("sender", a.sender).put("text", a.text).put("shown", a.shown) }))
         val tmp = File(file.path + ".tmp").also { it.writeText(a.toString()) }
         check(tmp.renameTo(file)) { "could not save the inbox" }
         onChange?.invoke()
@@ -183,7 +209,8 @@ class Inbox(
                 o.optString("edited").takeIf { !o.isNull("edited") && o.has("edited") }, o.optString("undoHint").takeIf { !o.isNull("undoHint") && o.has("undoHint") },
                 o.optLong("resolvedAt").takeIf { o.has("resolvedAt") && !o.isNull("resolvedAt") },
                 o.optJSONObject("action")?.let { a -> StoredAction(a.getString("key"), a.getString("pkg"), a.getString("sender"), a.getString("text"), a.getString("shown")) },
-                o.optString("failure").takeIf { !o.isNull("failure") && o.has("failure") })
+                o.optString("failure").takeIf { !o.isNull("failure") && o.has("failure") },
+                o.optJSONObject("plan")?.let(PlanAction::fromJson), o.optJSONObject("undo")?.let(PlanAction::fromJson))
         } }
     } catch (_: Exception) { emptyList() }
 

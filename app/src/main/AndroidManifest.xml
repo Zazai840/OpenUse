@@ -8,6 +8,10 @@
     <!-- Asked for only when the owner taps Speak. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Calendar tools read and change events; the clock tools set alarms and timers through the clock app. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- Lets the doctor see whether Shizuku is installed, and list_apps see launchable apps. -->
     <queries>
         <package android:name="moe.shizuku.privileged.api" />

@@ -128,6 +128,14 @@ With the Mac off, the sweep is held like any task and runs when the relay is bac
 
 Run on an Android 14 emulator with a stand-in for Claude Code: three SMS gave three parked drafts from one sweep, the batch said `3 waiting`, and with the relay off a later sweep was held, the batch said `3 waiting · sweep held, Mac off`, and it ran once the relay returned. The cost of a sweep to the owner's Claude Code plan is not measured. Not verified: real Claude Code, real chat apps, or email.
 
+### Build 8: Calendar and alarms (part 2 of task pack 1; run on an Android 14 emulator)
+
+New tools: `calendar_events(from, to)`, `calendar_add`, `calendar_move`, `calendar_delete`, `set_alarm`, `set_timer` and `cancel_alarm`; times are local, like `2026-12-11T14:00`. Adding or moving an event and every clock tool run at once and appear in the inbox as done, with an Undo that the phone runs itself (it deletes the added event, moves it back, dismisses the alarm OpenUse set, or sets a cancelled alarm again). Undo refuses if the event has changed since, so it never touches an event the owner edited. Deleting an event, and adding or moving one that has guests, park with the exact text of the change; Approve makes the phone do it once, with no agent running, and Edit is not offered. Repeating and all-day events are never changed by the agent. Alarms are set through the clock app's own alarm intents and carry the label `OpenUse`; Android cannot list alarms, and a timer has no Undo.
+
+`./setup.sh` grants calendar access and the doctor checks it. Calendar permissions let OpenUse read and change every calendar on the phone, so adding them is a Careful change.
+
+Verified on an emulator: moving an event, Undo restoring it, an invite and a delete parking and changing nothing until Approve, Deny doing nothing, an alarm set by a task ringing in the clock app, and the doctor going red when calendar access is revoked. Not verified: a real phone or Google Calendar (the emulator used a local calendar, so guests were stored but no invitation email was sent), and the clock app on other phone makers' Android.
+
 ## Where this is going
 
 **Nothing here is built.** This section is the plan for where OpenUse is meant to end up, and the order it will get there.

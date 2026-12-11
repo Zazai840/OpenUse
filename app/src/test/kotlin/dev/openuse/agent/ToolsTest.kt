@@ -308,7 +308,7 @@ class ToolsTest {
         assertTrue(t.call("tap", args("{}")).isError)
         assertTrue(t.call("nonsense", args("{}")).isError)
         assertEquals(9, log.size)
-        assertEquals(14, t.definitions.length())
+        assertEquals(21, t.definitions.length())
     }
 
     @Test fun jsonRpcListsAndCallsTools() {
@@ -317,7 +317,7 @@ class ToolsTest {
         assertEquals("2025-06-18", init.getJSONObject("result").getString("protocolVersion"))
         assertEquals(null, h.handle("""{"jsonrpc":"2.0","method":"notifications/initialized"}"""))
         val list = JSONObject(h.handle("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""")!!)
-        assertEquals(14, list.getJSONObject("result").getJSONArray("tools").length())
+        assertEquals(21, list.getJSONObject("result").getJSONArray("tools").length())
         val shot = JSONObject(h.handle("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"screenshot","arguments":{}}}""")!!)
         assertEquals("AQID", shot.getJSONObject("result").getJSONArray("content").getJSONObject(1).getString("data"))
         assertTrue(JSONObject(h.handle("garbage")!!).has("error"))

@@ -163,4 +163,13 @@ class GateTest {
         assertTrue(Gate.decide(send.copy(screen = "window $messages\n  TextView \"Chat with Samantha\" [0,0,1,1] heading\n"), rules) is Verdict.Ask)
         assertTrue(Gate.decide(send, rules) is Verdict.Ask)
     }
+
+    // Source: part 2 (calendar-alarms): read, add, move and the clock tools run unasked; delete and any event with guests ask first.
+    @Test fun calendarAndClockToolsAllowExceptDeleteAndGuests() {
+        val rules = Rules()
+        for (t in listOf("calendar_events", "calendar_add", "calendar_move", "set_alarm", "set_timer", "cancel_alarm")) assertEquals(t, Verdict.Allow, Gate.decide(GateRequest(t), rules))
+        for (t in listOf("calendar_add", "calendar_move")) assertTrue(t, Gate.decide(GateRequest(t, guests = true), rules) is Verdict.Ask)
+        assertTrue(Gate.decide(GateRequest("calendar_delete"), rules) is Verdict.Ask)
+        assertTrue(Gate.decide(GateRequest("calendar_delete", guests = false), rules.copy(allowedApps = setOf("calendar"))) is Verdict.Ask)
+    }
 }
