@@ -122,9 +122,9 @@ Not verified: a real phone or real chat apps (a reply box can be missing or open
 
 ### Build 7: Message sweeps (part 3 of task pack 1; emulator only)
 
-The notification listener notes each new message or email notification (category message or email, never a group summary or OpenUse's own), keeping only a count and an id, never a sender or text. Thirty minutes before each batch, if a message arrived since the last batch, the phone sends the Mac a sweep task (`Sweeps.PROMPT`, the pack 1 prompt): read the notifications and park a draft reply for each one-person message that has a reply box. Claude drives the phone only through the same gated tools, and the drafts wait in the inbox for the batch. Email is only counted for now; email handling is a later part.
+The notification listener notes each new message or email notification (category message or email, never a group summary or OpenUse's own), keeping only a count and an id, never a sender or text. Thirty minutes before each batch, if a message arrived since the last batch, the phone sends the Mac a sweep task (`Sweeps.PROMPT`, the pack 1 prompt): read the notifications and park a draft reply for each one-person message that has a reply box. Claude drives the phone only through the same gated tools, and the drafts wait in the inbox for the batch. Email notifications start the same sweep and the email routine of Build 8.
 
-With the Mac off, the sweep is held like any task and runs when the relay is back; a sweep already held stands in for the next one, so only one is ever held. If another task blocks it, the sweep is skipped and the batch says so. The batch notification carries one line, for example `3 waiting · 1 done · 2 email for you · sweep held, Mac off`, and appears when any part of it is non-empty.
+With the Mac off, the sweep is held like any task and runs when the relay is back; a sweep already held stands in for the next one, so only one is ever held. If another task blocks it, the sweep is skipped and the batch says so. The batch notification carries one line, for example `3 waiting · 1 done · 2 new email · sweep held, Mac off`, and appears when any part of it is non-empty.
 
 Run on an Android 14 emulator with a stand-in for Claude Code: three SMS gave three parked drafts from one sweep, the batch said `3 waiting`, and with the relay off a later sweep was held, the batch said `3 waiting · sweep held, Mac off`, and it ran once the relay returned. The cost of a sweep to the owner's Claude Code plan is not measured. Not verified: real Claude Code, real chat apps, or email.
 
@@ -135,6 +135,14 @@ New tools: `calendar_events(from, to)`, `calendar_add`, `calendar_move`, `calend
 `./setup.sh` grants calendar access and the doctor checks it. Calendar permissions let OpenUse read and change every calendar on the phone, so adding them is a Careful change.
 
 Verified on an emulator: moving an event, Undo restoring it, an invite and a delete parking and changing nothing until Approve, Deny doing nothing, an alarm set by a task ringing in the clock app, and the doctor going red when calendar access is revoked. Not verified: a real phone or Google Calendar (the emulator used a local calendar, so guests were stored but no invitation email was sent), and the clock app on other phone makers' Android.
+
+### Build 9: Email by screen in Gmail (part 4 of task pack 1; emulator for Undo, unit tests for the rest)
+
+The mail app is Gmail (`com.google.android.gm`). Add it to `allowedApps` in `rules.json` and the sweep's Claude Code run (`Email.ROUTINE`, inside `Sweeps.PROMPT`) reads the inbox by screen, archives and labels mail that needs no answer and drafts short replies. Archive and label run unasked; each is shown in the inbox as done with Undo. Sends and deletes always ask, as before: a send parks with its draft. Deletes, spam reports and unsubscribing are never part of the routine.
+
+Because the agent's session ends before a batch, Approve on a Gmail send starts a short relay run that opens the draft and taps Send again; the phone's existing approval ticket lets that one tap through (`Item.rerun`, `Email.sendTask`). Undo on an archive or label starts a run that reverses it from the agent's own undo hint. If the Mac is busy the item goes back to waiting with the reason; if the Mac is off the run is held like any task and, because the ticket lapses after 10 minutes, the send then parks again for a fresh approval, so nothing is sent unapproved.
+
+Run on an Android 14 emulator with a stand-in for Claude Code: an archive recorded for Gmail showed with Undo, and Undo sent the relay the undo task with the agent's hint quoted as data. Not verified: Gmail itself (it needs a signed-in account, and none was created), so the send path (park with its draft, Approve starts the run, the repeated tap goes through once, anything else parks again) is checked in unit tests against a fake phone only, and how Gmail's own screens label Archive, Send and the compose field is assumed.
 
 ## Where this is going
 

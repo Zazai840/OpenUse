@@ -156,7 +156,7 @@ class MainActivity : Activity() {
         }
         // Undo is offered only where the phone can reverse it: nothing reads an agent-asked undo for calendar and clock items.
         for (item in inbox.all().filter { it.status == Status.DONE }) {
-            inboxBox.addView(TextView(this).apply { text = "Done: ${item.preview}"; textSize = 14f; setTextColor(primaryColor()); setPadding(0, dp(12), 0, 0) })
+            inboxBox.addView(TextView(this).apply { text = "Done: ${item.preview}${item.failure?.let { " · undo failed: $it" } ?: ""}"; textSize = 14f; setTextColor(primaryColor()); setPadding(0, dp(12), 0, 0) })
             if (item.kind != "calendar" || item.undo != null) inboxBox.addView(Button(this).apply { text = "Undo"; isAllCaps = false; minHeight = dp(48); setOnClickListener { inbox.undo(item.id) } })
         }
         recentlyHandled()
@@ -182,6 +182,7 @@ class MainActivity : Activity() {
             addView(TextView(this@MainActivity).apply { text = item.label; textSize = 20f; setTextColor(primaryColor()); setPadding(0, dp(4), 0, 0) })
             addView(TextView(this@MainActivity).apply { text = "${item.kind} · ${item.app}"; textSize = 14f; setTextColor(mutedColor()) })
             item.action?.let { a -> addView(TextView(this@MainActivity).apply { text = "${a.sender} wrote: ${a.shown}"; textSize = 14f; setTextColor(mutedColor()); setPadding(0, dp(12), 0, 0) }) }
+            item.failure?.let { f -> addView(TextView(this@MainActivity).apply { text = "Not started: $f"; textSize = 14f; setTextColor(errorColor()); setPadding(0, dp(12), 0, 0) }) }
             if (item.preview.isNotEmpty()) addView(TextView(this@MainActivity).apply { text = item.preview; textSize = 16f; setTextColor(primaryColor()); setPadding(0, dp(12), 0, 0) })
             addView(TextView(this@MainActivity).apply { text = "Swipe right to approve, left to deny"; textSize = 12f; setTextColor(mutedColor()); setPadding(0, dp(12), 0, 0) })
         }

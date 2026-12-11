@@ -37,6 +37,8 @@ data class Item(
     val plan: PlanAction? = null,
     /** How the phone reverses a DONE item when the owner taps Undo. */
     val undo: PlanAction? = null,
+    /** A relay task started when the owner approves (a mail send the phone cannot repeat itself) or, on a done item, presses Undo. */
+    val rerun: String? = null,
 )
 
 /**
@@ -54,6 +56,8 @@ class Inbox(
     private val runner: (StoredAction) -> String? = { "nothing can run this" },
     /** Runs a calendar or clock change; returns null when done, else why not. */
     private val planRunner: (PlanAction) -> String? = { "nothing can run this" },
+    /** Starts a relay run for an item's [Item.rerun]; returns null when it started, else why not. */
+    private val starter: (String) -> String? = { "nothing can run this" },
 ) {
     @Volatile var onChange: (() -> Unit)? = null
     private val items = load().toMutableList()
@@ -63,11 +67,11 @@ class Inbox(
 
     /** Parks the action unless the same one is already waiting. Returns the item the agent should poll. */
     @Synchronized
-    fun park(key: String, kind: String, app: String, label: String, preview: String, expiresInMinutes: Long?, action: StoredAction? = null, plan: PlanAction? = null): Item {
+    fun park(key: String, kind: String, app: String, label: String, preview: String, expiresInMinutes: Long?, action: StoredAction? = null, plan: PlanAction? = null, rerun: String? = null): Item {
         sweep()
         items.firstOrNull { it.status == Status.PENDING && it.key == key }?.let { return it }
         val t = now()
-        val item = Item(nextId(), key, kind, app, label, preview.take(MAX_PREVIEW), t, Status.PENDING, expiresInMinutes?.takeIf { it > 0 }?.let { t + it * 60_000 }, action = action, plan = plan)
+        val item = Item(nextId(), key, kind, app, label, preview.take(MAX_PREVIEW), t, Status.PENDING, expiresInMinutes?.takeIf { it > 0 }?.let { t + it * 60_000 }, action = action, plan = plan, rerun = rerun)
         add(item, "park")
         if (item.expiresAt != null) onUrgent(item)
         return item
@@ -75,14 +79,26 @@ class Inbox(
 
     /** A reversible thing already done (DONE, owner may Undo) or sent under a standing rule (STANDING). */
     @Synchronized
-    fun record(status: Status, kind: String, app: String, label: String, summary: String, undoHint: String? = null, rule: String? = null, undo: PlanAction? = null): Item {
+    fun record(status: Status, kind: String, app: String, label: String, summary: String, undoHint: String? = null, rule: String? = null, undo: PlanAction? = null, rerun: String? = null): Item {
         sweep()
-        val item = Item(nextId(), "", kind, app, label, summary.take(MAX_PREVIEW), now(), status, undoHint = undoHint?.take(MAX_PREVIEW), undo = undo)
+        val item = Item(nextId(), "", kind, app, label, summary.take(MAX_PREVIEW), now(), status, undoHint = undoHint?.take(MAX_PREVIEW), undo = undo, rerun = rerun)
         add(item, if (status == Status.STANDING) "standing" else "done", rule)
         return item
     }
 
-    @Synchronized fun approve(id: Int) = runStored(id, "approve", null) ?: decide(id, Status.PENDING, Status.APPROVED, "approve")
+    /**
+     * An item with a [Item.rerun] is approved first and then its run is started, because the run's repeat of the action needs the ticket.
+     * If the run cannot start, the item goes back to waiting with the reason, so the approval releases nothing and the owner can try again.
+     */
+    @Synchronized fun approve(id: Int): Boolean {
+        runStored(id, "approve", null)?.let { return it }
+        if (!decide(id, Status.PENDING, Status.APPROVED, "approve") { it.copy(failure = null) }) return false
+        val i = items.indexOfFirst { it.id == id }
+        val why = items[i].rerun?.let(::start) ?: return true
+        items[i] = items[i].copy(status = Status.PENDING, resolvedAt = null, failure = why.take(MAX_PREVIEW))
+        logDecision("run_not_started", items[i]); save()
+        return false
+    }
     @Synchronized fun deny(id: Int) = decide(id, Status.PENDING, Status.DENIED, "deny")
     @Synchronized fun edit(id: Int, text: String) = runStored(id, "edit", text.take(MAX_PREVIEW)) ?: decide(id, Status.PENDING, Status.EDITED, "edit") { it.copy(edited = text.take(MAX_PREVIEW)) }
 
@@ -92,12 +108,21 @@ class Inbox(
         sweep()
         val i = items.indexOfFirst { it.id == id && it.status == Status.DONE }
         if (i < 0) return false
-        val undo = items[i].undo ?: return decide(id, Status.DONE, Status.UNDO_REQUESTED, "undo")
+        val undo = items[i].undo ?: return undoByAgent(i)
         items[i] = items[i].copy(status = Status.UNDONE, resolvedAt = now())
         logDecision("undo", items[i]); save()
         finish(i, undo, "undo_failed", "undone")
         return true
     }
+
+    /** A mail change is reversed by a relay run; a failure to start leaves the item done so the owner can try again. */
+    private fun undoByAgent(i: Int): Boolean {
+        val why = items[i].rerun?.let(::start)
+        if (why != null) { items[i] = items[i].copy(failure = why.take(MAX_PREVIEW)); save(); return false }
+        return decide(items[i].id, Status.DONE, Status.UNDO_REQUESTED, "undo")
+    }
+
+    private fun start(task: String): String? = try { starter(task) } catch (e: Exception) { e.message ?: "it failed" }
 
     /** True once per approval: the repeat of an approved action runs, a second repeat parks again. */
     @Synchronized
@@ -143,11 +168,11 @@ class Inbox(
         val it = all().firstOrNull { it.id == id } ?: return "no item $id"
         return when (it.status) {
             Status.EDITED -> "edited: the owner changed it to: ${it.edited}. Nothing was sent; redo it with this text and park it again."
-            Status.UNDO_REQUESTED -> "undo_requested: the owner wants this reversed${it.undoHint?.let { h -> " ($h)" } ?: ""}."
+            Status.UNDO_REQUESTED -> "undo_requested: the owner wants this reversed${it.undoHint?.let { h -> " ($h)" } ?: ""}.${if (it.rerun != null) " A run on the Mac is undoing it; do not repeat it." else ""}"
             Status.RAN -> if (it.plan != null) "ran: the owner approved and the phone did it. Nothing more to do; do not repeat it." else "ran: the owner approved and the phone sent it${it.edited?.let { " with the owner's own text" } ?: ""}. Nothing more to do; do not repeat it."
             Status.UNDONE -> "undone: the owner reversed this and the phone did it. Do not redo it."
             Status.FAILED -> if (it.undo != null) "failed: the owner tapped Undo but the phone could not reverse it (${it.failure}). It is still done." else "failed: the owner approved but the phone could not do it (${it.failure}). Nothing was sent."
-            Status.APPROVED -> "approved: repeat the exact same action once, now."
+            Status.APPROVED -> if (it.rerun != null) "approved: a run on the Mac is repeating the action with this approval. Do not repeat it." else "approved: repeat the exact same action once, now."
             else -> it.status.name.lowercase()
         }
     }
@@ -194,7 +219,7 @@ class Inbox(
         for (i in items) a.put(JSONObject().put("id", i.id).put("key", i.key).put("kind", i.kind).put("app", i.app).put("label", i.label)
             .put("preview", i.preview).put("createdAt", i.createdAt).put("status", i.status.name).put("expiresAt", i.expiresAt)
             .put("edited", i.edited).put("undoHint", i.undoHint).put("resolvedAt", i.resolvedAt)
-            .put("failure", i.failure).put("plan", i.plan?.toJson()).put("undo", i.undo?.toJson()).put("action", i.action?.let { a -> JSONObject().put("key", a.key).put("pkg", a.pkg).put("sender", a.sender).put("text", a.text).put("shown", a.shown) }))
+            .put("failure", i.failure).put("plan", i.plan?.toJson()).put("undo", i.undo?.toJson()).put("rerun", i.rerun).put("action", i.action?.let { a -> JSONObject().put("key", a.key).put("pkg", a.pkg).put("sender", a.sender).put("text", a.text).put("shown", a.shown) }))
         val tmp = File(file.path + ".tmp").also { it.writeText(a.toString()) }
         check(tmp.renameTo(file)) { "could not save the inbox" }
         onChange?.invoke()
@@ -210,7 +235,8 @@ class Inbox(
                 o.optLong("resolvedAt").takeIf { o.has("resolvedAt") && !o.isNull("resolvedAt") },
                 o.optJSONObject("action")?.let { a -> StoredAction(a.getString("key"), a.getString("pkg"), a.getString("sender"), a.getString("text"), a.getString("shown")) },
                 o.optString("failure").takeIf { !o.isNull("failure") && o.has("failure") },
-                o.optJSONObject("plan")?.let(PlanAction::fromJson), o.optJSONObject("undo")?.let(PlanAction::fromJson))
+                o.optJSONObject("plan")?.let(PlanAction::fromJson), o.optJSONObject("undo")?.let(PlanAction::fromJson),
+                o.optString("rerun").takeIf { !o.isNull("rerun") && o.has("rerun") })
         } }
     } catch (_: Exception) { emptyList() }
 

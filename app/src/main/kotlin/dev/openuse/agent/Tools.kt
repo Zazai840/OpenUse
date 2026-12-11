@@ -76,7 +76,7 @@ class Tools(
         tool("set_alarm", "Set an alarm in the phone's clock app at a time of day like 07:30. Done at once and shown with Undo.", "time" to "string", "label?" to "string")
         tool("set_timer", "Start a timer in the phone's clock app. Done at once and shown to the owner.", "seconds" to "integer", "label?" to "string")
         tool("cancel_alarm", "Cancel the alarm at a time of day like 07:30 in the clock app. Done at once and shown with Undo, which sets it again.", "time" to "string")
-        tool("record_done", "Tell the owner about a reversible thing you already did (e.g. moved an appointment). It appears in their inbox with an Undo button.", "summary" to "string", "undo_hint?" to "string")
+        tool("record_done", "Tell the owner about a reversible thing you already did (e.g. moved an appointment, archived an email). It appears in their inbox with an Undo button. For a mail app change give its package and an undo_hint: Undo then starts a run that reverses it.", "summary" to "string", "undo_hint?" to "string", "package?" to "string")
         tool("check_approval", "Ask what the owner decided about a parked item: pending, approved, denied, edited (with their text), expired, undo_requested, ran (the phone did it for the owner) or failed (the phone could not).", "id" to "integer")
     }
 
@@ -224,7 +224,10 @@ class Tools(
                 if (inbox.consume(key)) {
                     entry.put("approval", "approved")
                 } else {
-                    val item = inbox.park(key, kind?.name?.lowercase() ?: "app", entry.optString("app"), entry.optString("label", name), preview(name, req, a), a.optLong("expires_minutes").takeIf { it > 0 })
+                    val shown = preview(name, req, a)
+                    // A send in the mail app cannot be repeated by the phone itself, so Approve starts a run that repeats it with the ticket.
+                    val rerun = if (kind == Sensitive.SEND && req.target?.pkg == Email.PKG) Email.sendTask(shown) else null
+                    val item = inbox.park(key, kind?.name?.lowercase() ?: "app", entry.optString("app"), entry.optString("label", name), shown, a.optLong("expires_minutes").takeIf { it > 0 }, rerun = rerun)
                     entry.put("approval", "parked").put("item", item.id)
                     return ToolResult("parked: item ${item.id} waits in the owner's inbox (${v.reason}); nothing was done. Poll check_approval with id ${item.id}; when it says approved, repeat this exact action once.")
                 }
@@ -260,7 +263,8 @@ class Tools(
         "back" -> done(phone.back(), "back")
         "home" -> done(phone.home(), "home")
         "open_app" -> done(phone.openApp(a.getString("package"), a.optString("url").ifEmpty { null }), "opened")
-        "record_done" -> inbox.record(Status.DONE, "done", "", "", a.getString("summary"), a.optString("undo_hint").ifEmpty { null }).let { ToolResult("recorded as item ${it.id}") }
+        "record_done" -> inbox.record(Status.DONE, "done", "", "", a.getString("summary"), a.optString("undo_hint").ifEmpty { null },
+            rerun = a.optString("undo_hint").takeIf { it.isNotEmpty() && a.optString("package") == Email.PKG }?.let(Email::undoTask)).let { ToolResult("recorded as item ${it.id}") }
         "check_approval" -> ToolResult(inbox.describe(a.getInt("id")))
         "list_apps" -> ToolResult(phone.listApps().joinToString("\n") { "${it.first}  ${it.second}" })
         "find_contact" -> phone.findContacts(a.getString("name"))?.let { ToolResult(it.take(10).joinToString("\n").ifEmpty { "no contact matches" }) } ?: ToolResult("contacts access is not granted", true)
