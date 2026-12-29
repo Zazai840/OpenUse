@@ -55,8 +55,6 @@ See [build details](docs/builds.md) and the [roadmap](docs/roadmap.md).
 <a id="build-8-calendar-and-alarms-part-2-of-task-pack-1-run-on-an-android-14-emulator"></a>
 <a id="build-9-email-by-screen-in-gmail-part-4-of-task-pack-1-emulator-for-undo-unit-tests-for-the-rest"></a>
 
-See [build details](docs/builds.md).
-
 ## Where this is going
 
 See the [roadmap](docs/roadmap.md).
@@ -65,8 +63,6 @@ See the [roadmap](docs/roadmap.md).
 <a id="approval-inbox-and-batching"></a>
 <a id="use-map"></a>
 <a id="order-of-work"></a>
-
-See the [roadmap](docs/roadmap.md).
 
 ## Not in scope
 
