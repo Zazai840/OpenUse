@@ -1,6 +1,6 @@
 # Android updates: A/B, Virtual A/B, Mainline and GKI
 
-How Android updates work with A/B, Virtual A/B, Mainline modules, and Generic Kernel Images. What those update methods mean for apps that must keep working.
+This page describes Android updates through A/B, Virtual A/B, Mainline, and Generic Kernel Images, and what they mean for apps that must keep working.
 
 Researched: 2026-12. Applies to: Android 10-16 (Virtual A/B is the main mechanism; Mainline from Android 10; GKI from Android 12 on kernels 5.10 and later).
 

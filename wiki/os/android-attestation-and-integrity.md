@@ -1,6 +1,6 @@
 # Android attestation and Play Integrity
 
-How hardware-backed Keystore and key attestation describe device state. What Play Integrity verdicts mean. Whether ADB, developer options, and accessibility services affect those verdicts.
+This page explains how hardware-backed Keystore and key attestation report device state, what Play Integrity verdicts mean, and whether ADB, developer options, and accessibility services affect those verdicts.
 
 Researched: 2026-12. Applies to: Android 8-16 (KeyMint attestation; Play Integrity verdict rules as documented for Android 13 and later).
 

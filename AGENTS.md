@@ -1,11 +1,12 @@
 # OpenUse: rules for every agent and contributor
 
-OpenUse is a planned agent layer for stock Android (see `README.md`). This file holds only what applies everywhere. Every top-level folder has its own `AGENTS.md` that adds what differs there; read it before working in that folder. `CLAUDE.md` files only point here.
+OpenUse is an agent layer in development for stock Android (see `README.md` for status and setup). This file holds only what applies everywhere. Every top-level folder has its own `AGENTS.md` that adds what differs there; read it before working in that folder. `CLAUDE.md` files only point here.
 
 ## Where things are
 
 - `app/` - the Android app that runs on the phone.
 - `relay/` - the Mac side of tasks stated on the phone.
+- `docs/` - build details, the roadmap, and how the app works.
 - `gradle/` - the Gradle wrapper; not edited by hand.
 - `wiki/` - background research. Read `wiki/index.md`, then open only the pages your task needs. Never load the whole wiki.
 - `tools/` - repository checks. `sh tools/check-docs.sh` must pass before every push.

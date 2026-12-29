@@ -1,6 +1,6 @@
 # Android notification listener
 
-What a `NotificationListenerService` can read and do. How recent Android versions redact sensitive notification content.
+This page explains what a `NotificationListenerService` can read and do and how recent Android versions redact sensitive notification content.
 
 Researched: 2026-12. Applies to: Android 13-17.
 

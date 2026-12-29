@@ -1,6 +1,6 @@
 # Android app components and background execution
 
-How Android activities, services, broadcast receivers, and content providers work. How Android limits background execution.
+This page explains how Android activities, services, broadcast receivers, and content providers work and how the platform limits background execution.
 
 Researched: 2026-12. Applies to: Android 12-16.
 

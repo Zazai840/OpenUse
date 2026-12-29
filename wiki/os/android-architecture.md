@@ -1,6 +1,6 @@
 # Android architecture
 
-The Android stack from the Linux kernel to apps. Where an agent app fits in those layers.
+This page describes Android's layers from the Linux kernel to apps and shows where an agent app fits.
 
 Researched: 2026-12. Applies to: Android 14-16 (AOSP architecture documentation).
 

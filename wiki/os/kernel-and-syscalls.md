@@ -1,6 +1,6 @@
 # Kernel and system calls
 
-What the kernel does. How user programs call it through system calls. How Linux and Android restrict those calls.
+This page describes the kernel's role, how programs call it through system calls, and how Linux and Android restrict those calls.
 
 Researched: 2026-12. Applies to: Linux 6.x and Android 14-16 kernels; XNU contrast from Apple's archived documentation.
 
@@ -29,7 +29,7 @@ Seccomp lets a process install a Berkeley Packet Filter (BPF) program that is ru
 
 Linux is a monolithic kernel: drivers, filesystems and networking run inside the kernel. Android adds a Generic Kernel Image (GKI), a common kernel with vendor code split into loadable modules behind a stable module interface, to reduce fragmentation [7].
 
-XNU, the kernel of macOS and iOS, is not a bare Mach microkernel. Apple documents its kernel environment as the Mach kernel plus BSD, the I/O Kit, file systems and networking, "often referred to collectively as the kernel" [8]. Calls therefore come through three programming interfaces rather than one. IOS is covered in [ios-architecture.md](ios-architecture.md).
+XNU, the kernel of macOS and iOS, is not a bare Mach microkernel. Apple documents its kernel environment as the Mach kernel plus BSD, the I/O Kit, file systems and networking, "often referred to collectively as the kernel" [8]. Calls therefore come through three programming interfaces rather than one. For iOS, see [ios-architecture.md](ios-architecture.md).
 
 ## What this means for OpenUse
 

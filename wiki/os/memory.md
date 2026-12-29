@@ -1,6 +1,6 @@
 # Memory
 
-How Linux uses virtual memory, paging, and `mmap`. What happens under memory pressure. How Android chooses which processes to kill.
+This page explains how Linux uses virtual memory, paging, and `mmap`, how systems respond to memory pressure, and how Android chooses processes to kill.
 
 Researched: 2026-12. Applies to: Linux 6.x and Android 14-16.
 
@@ -23,7 +23,7 @@ After `fork(2)`, parent and child share pages copy-on-write, so memory is duplic
 
 ## Reclaim, swap and compression
 
-**Unverified:** the split that file-backed pages can be dropped or written back while anonymous pages need swap is general knowledge not checked here against a primary page. When free memory runs low the kernel reclaims pages. The `vm.swappiness` knob sets the relative cost of swap versus file I/O, with 60 as default. For in-memory swap such as zram or zswap, values above 100 can make sense [6]. Zram creates RAM block devices whose pages are compressed in memory, and can be used as swap [7]. Android documents that ART and Dalvik "use paging and memory-mapping", so memory an app modifies stays resident in RAM [3].
+**Unverified:** the split that file-backed pages can be dropped or written back while anonymous pages need swap is general knowledge not checked here against a primary page. When free memory runs low the kernel reclaims pages. The `vm.swappiness` knob sets the relative cost of swap versus file I/O, with 60 as default. For in-memory swap such as zram or zswap, values above 100 can make sense [6]. The zram driver creates RAM block devices whose pages are compressed in memory and can be used as swap [7]. Android documents that ART and Dalvik "use paging and memory-mapping", so memory an app modifies stays resident in RAM [3].
 
 **Unverified:** whether a given Android device enables zram swap, and its size, varies by vendor. The pages read do not state a default.
 

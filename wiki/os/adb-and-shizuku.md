@@ -1,6 +1,6 @@
 # ADB and Shizuku
 
-How `adbd` runs commands as the shell user. How wireless debugging and port forwarding work. How Shizuku exposes ADB privileges to apps over Binder.
+This page explains how `adbd` runs commands as the shell user, how wireless debugging and port forwarding work, and how Shizuku exposes ADB privileges to apps over Binder.
 
 Researched: 2026-12. Applies to: Android 11-17; Shizuku 13.x.
 

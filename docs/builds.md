@@ -7,30 +7,40 @@ Build implementation details and verification limits.
 Run `./setup.sh` from a Mac over ADB. The script installs OpenUse and a pinned, checksum-verified release of [Shizuku](https://shizuku.rikka.app/). It grants accessibility and notification access, grants OpenUse access to Shizuku, and starts the Shizuku bridge. The doctor lists each check as `ok` or `FAIL` and exits with an error if any check fails. The app shows the report too.
 
 ```sh
-brew install android-platform-tools      # plus JDK 17 to build the app
-./setup.sh pair HOST:PORT CODE           # once, for a phone using wireless debugging
-./setup.sh --connect HOST:PORT           # or --serial ID. An emulator needs neither
-./setup.sh doctor                        # check again at any time
+brew install android-platform-tools
+./setup.sh
+./setup.sh doctor
 ```
 
-On a fresh Android 14 emulator, the doctor showed six failed checks before setup. All six passed after setup, and the app showed the same report. Build 3 added a check for notification access, but a fresh emulator run has not checked it.
+For wireless debugging, pair the phone once, then connect it with its address. Use `--serial ID` for a specific device. You can run `doctor` again any time.
 
-The setup has not been verified on a physical phone, with wireless debugging, or on Android 13. Phone makers may change how ADB grants accessibility and notification access. Shizuku stops after a reboot, so run `./setup.sh` again. Force-stopping OpenUse also disables its accessibility service. The doctor reports that state.
+```sh
+./setup.sh pair HOST:PORT CODE
+./setup.sh --connect HOST:PORT
+./setup.sh doctor
+```
+
+On a fresh Android 14 emulator, the doctor showed six failed checks before setup. All six passed after setup, and the app showed the same report. Build 3 added a check named `Notifications allowed` for `POST_NOTIFICATIONS`. The fresh-emulator run did not check that permission.
+
+The setup has not been verified on a physical phone, with wireless debugging, or on Android 13. Phone makers may change how ADB grants accessibility and notification access. Setup is safe to run again. Shizuku stops after a reboot, so run `./setup.sh` again to restart the bridge and check its grants. Force-stopping OpenUse also disables its accessibility service. The doctor reports that state.
 
 ## Build 2: Agents drive it
 
 The accessibility service hosts a Model Context Protocol (MCP) server on the phone's loopback address at port 8765. It uses plain JSON over HTTP without streaming. A Mac reaches it through an ADB tunnel. Each request needs the token that OpenUse creates on first start. The server provides these tools:
 
-- `observe_screen` returns visible elements with their labels and pixel bounds. `screenshot` captures the current window.
+- `observe_screen` returns visible elements with their labels and pixel bounds.
 - `tap`, `type`, `swipe`, `back`, and `home` perform their named actions.
+- `screenshot` captures the full display.
 - `open_app` launches an app. `list_apps` lists installed apps.
 - `read_notifications` returns notifications except OpenUse's own approval notifications.
 
+The `rules` command replaces the phone's rules file. The `connect` command forwards port 8765 and writes `.cache/mcp.json`. The `log` command prints one JSON line per call.
+
 ```sh
-./setup.sh rules rules.json    # your rules file, replaced on the phone at any time
-./setup.sh connect             # forwards the port, writes .cache/mcp.json
+./setup.sh rules rules.json
+./setup.sh connect
 claude --mcp-config .cache/mcp.json
-./setup.sh log                 # one JSON line per call
+./setup.sh log
 ```
 
 `rules.json` sets `allowedApps`, the packages where an agent can tap, type, and swipe without asking. It also sets `allowedUrlSchemes`, which defaults to `["https"]`, along with `batchTimes` and `standing` rules. A missing or invalid file uses the strictest defaults. Build 3 describes `batchTimes` and `standing`.
@@ -39,12 +49,13 @@ Every call goes through one gate:
 
 - Looking, reading and navigating are always allowed.
 - Tap, type and swipe are allowed in a listed app and ask in any other.
-A tap on a button labelled pay, send, delete, call, or log in always asks for approval. Typing into a password field does too. The action waits in the owner's inbox until they approve it.
+- The gate checks button labels and resource IDs in every app. A sensitive pay, send, delete, call, or log-in action asks for approval even in a listed app. Only a matching standing send or payment rule can skip it.
+- Typing into a password field also asks. The action waits in the owner's inbox until they approve it.
 - URL schemes outside the allow list, and dial-code strings like `*#06#`, are refused, whether given to `open_app` or typed.
 - Agents cannot tap, type or swipe in the system UI or in OpenUse itself, so they cannot answer their own approval.
 - Every call is logged with its tool, app, label, decision and outcome. Typed text is logged only as its length.
 
-The gate identifies sensitive buttons by their labels. An unlabeled icon can look ordinary, so list only apps you trust. OpenUse reads the token with `run-as`, so this build requires a debug APK. A physical phone, Android 13, and apps that block accessibility have not been tested.
+An unlabeled icon can look ordinary, so list only apps you trust. OpenUse reads the token with `run-as`, so this build requires a debug APK. A physical phone, Android 13, and apps that block accessibility have not been tested.
 
 ## Build 3: Approval inbox
 
@@ -76,7 +87,7 @@ The owner states a task on the phone. Claude Code runs it on a Mac through the B
 
 You can start a task in three ways: use the assistant gesture, tap the Ask OpenUse Quick Settings tile, or reply to the standing notification. The assistant gesture holds the power button or swipes from a screen corner. `./setup.sh` sets OpenUse as the assistant, and the doctor checks that setting. The gesture and tile open a panel where you can type or use Android speech recognition. Speech recognition fills the text field. It never sends the task by itself. The panel and notification show each tool call and its result. OpenUse has no wake word because third-party apps cannot use Android's protected hotword service.
 
-Each task runs for at most 30 turns. Only one task can run at a time. Tasks use the owner's Claude Code plan. The relay token is the only secret stored on the phone. The audit log records a task's length, not its text. OpenUse has not been tested on a physical phone. On-device speech recognition has not been tested on the emulator. Claude's behavior in real apps has not been verified.
+The Build 4 emulator run used a stand-in for Claude Code. Each task runs for at most 30 turns, and only one can run at a time. Tasks use the owner's Claude Code plan. The phone stores both the Build 2 access token and the relay token. The audit log records a task's length, not its text. OpenUse has not been tested on a physical phone. On-device speech recognition has not been tested on the emulator. Claude's behavior in real apps has not been verified.
 
 ## Connect your computer and model
 
@@ -98,6 +109,8 @@ OpenUse can be the phone's home app. `./setup.sh` grants the home role, and the 
 - **Apps are one swipe up.** Swipe up or tap Apps to browse the alphabetized app list and search it. Back does nothing on the home screen. Press Home to close the app list.
 - A one-line warning appears above the inbox when a setup check fails. Tap it to open the doctor report.
 
+The Build 5 emulator run used a stand-in for Claude Code.
+
 Not built: widgets, wallpaper, folders, a clock, other layouts for the inbox (a list, a count first), and a way to keep tasks from the Mac after the app is force-stopped. Not verified: a real phone, and third-party launcher quirks with Recents on other Android versions.
 
 ## Build 6: Approvals the phone runs and notification replies
@@ -116,9 +129,9 @@ The notification listener records each new message or email notification. It ign
 
 Thirty minutes before each batch, OpenUse starts a sweep task if a new message arrived since the last batch. The task reads notifications and parks a draft reply for each one-person message with a reply action. Claude uses the same gated tools as other tasks. Drafts wait in the inbox for the next batch. Email notifications also start the email routine in Build 9.
 
-If the Mac is off, the relay holds the sweep until it returns. A held sweep replaces the next one, so OpenUse holds at most one sweep. If another task blocks a sweep, OpenUse skips it and says so in the batch notification. The notification shows one line, such as `3 waiting · 1 done · 2 new email · sweep held, Mac off`. It appears when any part of the line has content.
+If the Mac relay is off or unreachable, OpenUse on the phone holds the sweep until the relay returns. A held sweep stands in for the next scheduled one, so OpenUse holds at most one sweep. If another task blocks a sweep, OpenUse skips it and says so in the batch notification. The notification shows one line, such as `3 waiting · 1 done · 2 new email · sweep held, Mac off`. It appears when any part of the line has content.
 
-Run on an Android 14 emulator with a stand-in for Claude Code: three SMS gave three parked drafts from one sweep, the batch said `3 waiting`, and with the relay off a later sweep was held, the batch said `3 waiting · sweep held, Mac off`, and it ran once the relay returned. The cost of a sweep to the owner's Claude Code plan is not measured. Not verified: real Claude Code, real chat apps, or email.
+The Build 7 emulator run used a stand-in for Claude Code. Three SMS gave three parked drafts from one sweep, the batch said `3 waiting`, and with the relay off a later sweep was held, the batch said `3 waiting · sweep held, Mac off`, and it ran once the relay returned. The cost of a sweep to the owner's Claude Code plan is not measured. Not verified: real Claude Code, real chat apps, or email.
 
 ## Build 8: Calendar and alarms
 
@@ -140,8 +153,8 @@ Build 9 uses Gmail (`com.google.android.gm`). Add Gmail to `allowedApps` in `rul
 
 The agent session may end before the next batch. When the owner approves a Gmail send, OpenUse starts a short relay task that opens the draft and taps Send again. The existing approval ticket allows that tap once (`Item.rerun`, `Email.sendTask`). Undo for an archive or label starts a task that uses the agent's undo hint.
 
-If the Mac is busy, the item returns to waiting with a reason. If the Mac is off, the relay holds the task until it returns. The approval ticket expires after 10 minutes. If it expires, the send parks again and needs fresh approval.
+If the Mac is busy, the item returns to waiting with a reason. If the Mac relay is off or unreachable, OpenUse on the phone holds the task until the relay returns. The approval ticket expires after 10 minutes. If it expires, the send parks again and needs fresh approval.
 
-On an Android 14 emulator with a stand-in for Claude Code, an archived Gmail item appeared with Undo. Undo sent the relay a task that included the agent's hint as data.
+On an Android 14 emulator with a stand-in for Claude Code, an archive record was shown with Undo. Undo sent the relay a task that included the agent's hint as data. This did not use Gmail.
 
 Gmail itself has not been tested because that requires a signed-in account. Unit tests against a fake phone cover the send path: the draft parks, approval starts a relay task, the repeated tap sends once, and any other attempt parks again. The labels for Archive, Send, and the compose field are assumed to match Gmail's screens.

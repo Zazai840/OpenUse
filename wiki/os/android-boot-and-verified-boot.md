@@ -1,6 +1,6 @@
 # Android boot and Verified Boot
 
-How a stock Android device boots from the bootloader to `init` and Zygote. How Android Verified Boot 2.0 checks boot images, protects against rollback, and handles locked and unlocked bootloaders.
+This page follows a stock Android device from bootloader to `init` and Zygote, and explains how Android Verified Boot 2.0 checks images, prevents rollback, and handles locked and unlocked bootloaders.
 
 Researched: 2026-12. Applies to: Android 10-16 (AVB since Android 8.0).
 

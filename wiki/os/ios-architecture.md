@@ -1,6 +1,6 @@
 # iOS architecture
 
-How iOS uses the XNU kernel, `launchd`, and XPC. How app sandboxes, containers, entitlements, code signing, the Secure Enclave, and secure boot protect the system.
+This page describes how iOS uses XNU, `launchd`, and XPC and how app isolation, entitlements, code signing, the Secure Enclave, and secure boot protect the system.
 
 Researched: 2026-12. Applies to: iOS 17-26 (device-security facts from Apple Platform Security guide pages dated 2021-2024).
 
@@ -14,7 +14,7 @@ Researched: 2026-12. Applies to: iOS 17-26 (device-security facts from Apple Pla
 ## launchd and XPC
 
 - launchd starts and manages background daemons and services in per-session contexts [3].
-- XPC is a lightweight IPC mechanism. Helper processes called XPC services do work on behalf of an app. Launchd launches them on demand, shuts them down when idle and restarts them after a crash [4].
+- XPC is a lightweight IPC mechanism. Helper processes called XPC services do work on behalf of an app. The `launchd` service manager launches them on demand, shuts them down when idle, and restarts them after a crash [4].
 - Apple lists privilege isolation as a purpose of XPC: each service holds only the access its job needs [4].
 - Compare with Android's [Binder](android-binder-and-intents.md) and process model in [android-sandbox-and-processes.md](android-sandbox-and-processes.md).
 
@@ -41,7 +41,7 @@ Researched: 2026-12. Applies to: iOS 17-26 (device-security facts from Apple Pla
 
 ## Secure boot chain and Secure Enclave
 
-- At power-on the application processor runs immutable Boot ROM, which holds the Apple root CA public key and verifies iBoot. IBoot then verifies the kernel. Each step checks that the next is signed by Apple. Devices with an A9 or earlier chip add a Low-Level Bootloader stage [10].
+- At power-on the application processor runs the immutable Boot ROM, which holds the Apple root CA public key and verifies iBoot. iBoot then verifies the kernel. Each step checks that the next is signed by Apple. Devices with an A9 or earlier chip add a Low-Level Bootloader stage [10].
 - A verification failure leads to DFU mode or Recovery mode, and the device must be restored over USB [10].
 - The Secure Enclave is a separate subsystem on the SoC, designed to protect sensitive data even if the application processor kernel is compromised. It has its own Boot ROM, AES engine and protected memory, and runs an Apple-customized L4 microkernel [11].
 - The Secure Enclave also performs its own secure boot of its software (sepOS), which Apple signs [10].

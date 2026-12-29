@@ -3,7 +3,7 @@
 #   ./setup.sh [install]            install the app and Shizuku, grant access, start the bridge, run doctor
 #   ./setup.sh doctor               report each grant, exit 1 if any is red
 #   ./setup.sh pair HOST:PORT CODE  pair with a phone over wireless debugging (once)
-#   ./setup.sh rules FILE           replace the owner rules file on the phone (see README)
+#   ./setup.sh rules FILE           replace the owner rules file on the phone (see docs/builds.md#build-2-agents-drive-it)
 #   ./setup.sh connect              forward the MCP port and write .cache/mcp.json for an agent
 #   ./setup.sh relay                run tasks the owner states on the phone through Claude Code (keep it open)
 #   ./setup.sh log                  print the phone's audit log

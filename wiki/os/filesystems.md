@@ -1,6 +1,6 @@
 # Filesystems, permissions and mount namespaces
 
-How Linux resolves filesystem paths and permissions. How mount namespaces give processes different views. How Android uses these mechanisms for app data and shared storage.
+This page explains how Linux resolves filesystem paths and permissions, how mount namespaces change process views, and how Android uses them for app data and shared storage.
 
 Researched: 2026-12. Applies to: Linux 6.x and Android 14-16 (storage model changes noted by version).
 

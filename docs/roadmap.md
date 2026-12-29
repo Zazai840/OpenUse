@@ -6,7 +6,7 @@ Planned scope and platform constraints for OpenUse.
 
 Builds 1 through 9 are implemented. This page describes the longer-term goal and work that remains planned.
 
-The long-term goal is to let owners approve work that agents prepare on their phones. OpenUse aims to support non-entertainment phone use. Agents should handle routine work in the background and bring the owner only decisions that need their input.
+The long-term goal is for agents to handle all non-entertainment phone use in the background and bring owners only the decisions they need to make. Owners should need their phones only to approve work agents have done.
 
 ### Three lanes
 
@@ -58,7 +58,7 @@ Approach: use on-device Android APIs first (calendar, contacts, alarms, media, H
 
 ### Order of work
 
-Builds 1 through 9 are implemented. The order for later packs has not been set. Possible areas include money and shopping, travel and health, documents, home, and work.
+Builds 1 through 9 are implemented. Later packs are planned in this order: money and shopping; travel and health; documents; home; then work.
 
 Whether UK banks allow their apps to run while an accessibility service is enabled is unknown. Testing that question requires a physical phone.
 

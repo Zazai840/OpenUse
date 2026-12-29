@@ -1,6 +1,6 @@
 # Android sandbox and processes
 
-How Android starts app processes and isolates them by UID. How Android chooses which processes to kill under memory pressure.
+This page explains how Android starts app processes, isolates them by UID, and chooses which processes to kill under memory pressure.
 
 Researched: 2026-12. Applies to: Android 10-16.
 

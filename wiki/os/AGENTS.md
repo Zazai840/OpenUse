@@ -5,7 +5,7 @@ Research on the operating systems OpenUse runs on or is compared with: Linux and
 ## What belongs here
 
 - How the OS behaves, and what that means for an agent layer on stock Android. Each page ends its body with `## What this means for OpenUse`.
-- Not OpenUse's own design or plans: those live in `README.md` and the code.
+- OpenUse's own design and plans do not belong here. Use `README.md` for status and setup, `docs/builds.md` for build evidence, and `docs/roadmap.md` for planned scope and platform limits.
 
 ## Sourcing
 

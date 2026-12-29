@@ -1,6 +1,6 @@
 # Inter-process communication
 
-How Linux processes exchange data with pipes, Unix sockets, shared memory, and signals. How Android Binder fits with those mechanisms.
+This page explains how Linux processes exchange data through pipes, Unix sockets, shared memory, and signals, and how Android Binder fits those mechanisms.
 
 Researched: 2026-12. Applies to: Linux 6.x and Android 14-16.
 

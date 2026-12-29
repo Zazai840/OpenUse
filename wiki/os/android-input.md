@@ -1,6 +1,6 @@
 # Android input injection
 
-How Android routes touch and key events to apps. Which event-injection methods a non-system app can use.
+This page explains how Android routes touch and key events and which input-injection methods non-system apps can use.
 
 Researched: 2026-12. Applies to: Android 13-17.
 

@@ -1,6 +1,6 @@
 # Android permissions and SELinux
 
-How Android grants permissions to apps. What special app access and app ops allow. How SELinux confines processes.
+This page explains how Android grants app permissions, what special app access and app ops allow, and how SELinux confines processes.
 
 Researched: 2026-12. Applies to: Android 10-16.
 

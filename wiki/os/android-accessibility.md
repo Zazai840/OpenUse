@@ -1,6 +1,6 @@
 # Android accessibility service
 
-How an `AccessibilityService` reads and acts on a window tree. What Android and Google Play restrict for apps that are not accessibility tools.
+This page explains what an `AccessibilityService` can read and do and how Android and Google Play restrict apps that are not accessibility tools.
 
 Researched: 2026-12. Applies to: Android 13-17 (behavior differs by version where noted).
 

@@ -1,6 +1,6 @@
 # iOS versus Android for an agent layer
 
-How iOS and Android differ for software that acts on a phone for its owner. Why OpenUse does not target iPhone.
+This page explains how iOS and Android differ for phone-owner agents, including why OpenUse does not target iPhone.
 
 Researched: 2026-12. Applies to: iOS 17-26 and Android 14-16; EU rules as published on Apple's developer site in 2026.
 
@@ -14,7 +14,7 @@ Researched: 2026-12. Applies to: iOS 17-26 and Android 14-16; EU rules as publis
 ## App Intents and Shortcuts
 
 - App Intents lets an app declare its actions and data in a structured form. Siri, Spotlight, Shortcuts, widgets and Apple Intelligence can discover and run them [2].
-- This is opt-in by each app developer. An agent can only call actions the app chose to expose, which parallels the open question in the repository README about Android AppFunctions.
+- This is opt-in by each app developer. An agent can only call actions the app chose to expose, which parallels the AppFunctions question in the [OpenUse roadmap](../../docs/roadmap.md#open-questions).
 - Users can build workflows in the Shortcuts app. Apple describes custom shortcuts as similar to scripts or programs. Shortcuts downloaded from the internet carry a warning that Apple has not reviewed them, and the system checks them against malware definitions at runtime [3].
 - **Unverified:** whether any third-party app can start or drive Shortcuts without a user action. The security guide page does not say.
 
@@ -41,7 +41,7 @@ Researched: 2026-12. Applies to: iOS 17-26 and Android 14-16; EU rules as publis
 
 ## Why OpenUse scopes iPhone out
 
-The repository README lists iPhone under "Not in scope" without a stated reason. The points below are this wiki's reading of the sources, not the project's statement.
+The [OpenUse roadmap](../../docs/roadmap.md#not-in-scope) lists iPhone as out of scope but does not give a project reason. The points below are this wiki's reading of the sources, not the project's statement.
 
 ## What this means for OpenUse
 

@@ -1,6 +1,6 @@
 # Processes, threads and scheduling
 
-How Linux represents processes and threads. How scheduling policies assign CPU time and cgroups limit tasks. How Android ranks processes.
+This page describes Linux processes and threads, how scheduling policies assign CPU time and cgroups limit tasks, and how Android ranks processes.
 
 Researched: 2026-12. Applies to: Linux 6.x (EEVDF from 6.6) and Android 14-16.
 

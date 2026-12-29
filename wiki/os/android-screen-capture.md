@@ -1,6 +1,6 @@
 # Android screen capture
 
-Ways to capture screen pixels. Consent and secure-window rules for each method.
+This page compares screen-capture methods and explains their consent and secure-window rules.
 
 Researched: 2026-12. Applies to: Android 14-17.
 
