@@ -1,0 +1,85 @@
+# Roadmap
+
+Planned scope and platform constraints for OpenUse.
+
+## Where this is going
+
+**Nothing here is built.** This section is the plan for where OpenUse is meant to end up, and the order it will get there.
+
+The long-term goal is for owners to need their phone only to approve work agents have done. It covers all non-entertainment phone use. The aim is that an owner gets something like a first officer: it does the phone's work in the background and brings back only what needs a decision.
+
+### Three lanes
+
+Every agent action goes through the Build 2 gate and lands in one of three lanes, by kind of action:
+
+| Lane | What goes in it | What the owner sees |
+|---|---|---|
+| Just do | Looking, reading, sorting, drafting | Logged only |
+| Do, then show | Reversible things: calendar moves, alarms, filing | Shown in the next batch, with Undo |
+| Ask first | Paying, sending, deleting, calling, logging in | Parked until the owner approves, edits or denies |
+
+Owners may set narrow standing rules, such as a named contact or payee under a spending cap, that let a send or payment run without asking. Calls, deletes and log-ins always ask. This replaces the earlier "paying and sending always ask" rule above for those narrow cases only.
+
+### Approval inbox and batching
+
+Ask-first actions park in one approval inbox in the OpenUse app, each with a preview (Build 3 above). Items reach the owner in two set batches a day (defaults: 08:00 and 18:00, changeable), plus an urgent lane for things that expire soon, such as a delivery slot or a call. The inbox sits at the top of the home screen; the intent bar under it and apps one swipe away are built (Build 5). The target is about four touches a day. That is a design goal, not a measurement.
+
+For bank apps, the agent prepares the payment (the bill, amount and payee) and the owner pays in the bank's own app. Some banks restrict their apps when an accessibility service is on ([FAB](https://www.bankfab.com/en-ae/personal/help-and-support/fraud-and-security/android-unsafe-apps)), so OpenUse plans to stay out of banking apps.
+
+### Use map
+
+Twelve areas of non-entertainment phone use, with how ready each is with today's tools. "Ready" means the route exists on stock Android; none of it is built in OpenUse yet.
+
+| Area | Status | Blocker today |
+|---|---|---|
+| Messages and calls | Ready | App terms on automation; calls need approval |
+| Email | Ready | Screen driving is fragile; no mail API in the first packs |
+| Calendar and alarms | Ready | None known; uses Android's own APIs |
+| Travel and maps | Ready | Some ride and booking apps may refuse automation |
+| Photos and files | Ready | None known |
+| Admin and alerts | Ready | Android 15 hides sign-in codes from notification listeners like ours ([Android Authority](https://www.androidauthority.com/android-15-sensitive-notifications-3416414)); codes stay the owner's |
+| Shopping and delivery | Limits | Log-ins and bot checks |
+| Health | Limits | NHS login two-factor; health data privacy with a cloud model |
+| Documents and forms | Limits | Identity checks, selfies and captchas |
+| Home | Limits | Vendor apps vary |
+| Work apps | Limits | Employer device policy and work profiles |
+| Money and bank apps | Blocked | Banks restrict apps when an accessibility service is on |
+
+Usage figures behind the choice of areas: WhatsApp reaches 92% of UK smartphone users monthly, Google Maps 77%, and Amazon about 90% ([Ofcom, Online Nation 2025](https://www.ofcom.org.uk/media-use-and-attitudes/online-habits/from-apps-to-ai-search-how-the-uk-goes-online-in-2025)); 75% of UK adults use mobile banking ([UK Finance](https://www.ukfinance.org.uk/news-and-insight/press-release/digital-payments-continue-grow-mobile-wallets-become-more-popular)); app spending now exceeds game spending ([Sensor Tower via TechCrunch](https://techcrunch.com/2026/01/21/consumers-spent-more-on-mobile-apps-than-games-in-2025-driven-by-ai-app-adoption)). Older US figures put health information at 62% and banking at 57% of smartphone owners ([Pew, 2015](https://www.pewresearch.org/internet/2015/04/01/us-smartphone-use-in-2015/)). That is dated, and Ofcom's per-activity figures for banking and government services could not be reached.
+
+Platform limits that apply across areas:
+
+- Google Play bans autonomous accessibility actions, so OpenUse plans to ship outside Play ([Malwarebytes](https://www.malwarebytes.com/blog/mobile/2026/03/google-cracks-down-on-android-apps-abusing-accessibility)).
+- Android 17 is reported to remove accessibility access from non-accessibility apps when Advanced Protection is on (same source).
+- Google's sideload verification adds a 24-hour wait. ADB installs are exempt ([Android Authority](https://www.androidauthority.com/google-android-advanced-flow-sideloading-rollout-begins-3700073/)).
+- Gemini automates only a few app categories today ([TechCrunch](https://techcrunch.com/2026/02/25/gemini-can-now-automate-some-multi-step-tasks-on-android)), and AppFunctions, which could replace screen driving for some apps, is in private preview ([Android](https://developer.android.com/ai/appfunctions)).
+
+Approach: use on-device Android APIs first (calendar, contacts, alarms, media, Health Connect) and screen driving for the rest. No cloud connectors in the first packs. Agent-held voice calls are out for now; the agent may place a call only after approval, and the owner talks.
+
+### Order of work
+
+1. This roadmap.
+2. Builds 1 and 2, as described above.
+3. The approval inbox (Build 3, written; device run pending).
+4. Tasks from the phone (Build 4, written; emulator run with a stand-in for Claude Code), then the home screen (Build 5, written).
+5. Task pack 1: messages, email, calendar and alarms, end to end through the inbox.
+6. Later packs: money and shopping, travel and health, then documents, home and work.
+
+Whether any UK bank keeps working with the accessibility service on is unknown and needs a real phone to test.
+
+## Not in scope
+
+- A custom ROM or a modified Android build
+- iPhone
+- A Play Store listing
+- Solving CAPTCHAs or two-factor codes. The agent stops and asks the owner.
+
+## Open questions
+
+- Whether third-party apps can call Android AppFunctions.
+- Whether Google will restrict loopback ADB, which Shizuku depends on. On the emulator, the Shizuku bridge starts over ADB today.
+- Which license the code will use. None has been chosen yet, so until one is added, the code is not licensed for reuse.
+
+## Why this, and why now
+
+Phone makers and AI companies have shipped agent features that work only inside a few curated apps. Within days of launch, large Chinese apps including WeChat and Alipay blocked Doubao's phone agent from their screens. A layer that runs on stock Android, keeps the owner's rules in front of every action, and can be checked on an emulator is one way to test whether an owner-controlled agent on a phone is practical. That is a hypothesis, not a result.
