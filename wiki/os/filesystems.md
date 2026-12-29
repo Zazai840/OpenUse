@@ -1,6 +1,6 @@
 # Filesystems, permissions and mount namespaces
 
-How the Linux virtual filesystem layer works, how file permissions are decided, how mount namespaces give processes different views, and how Android uses all three for app data and shared storage.
+This page explains how Linux resolves filesystem paths and permissions, how mount namespaces change process views, and how Android uses them for app data and shared storage.
 
 Researched: 2026-12. Applies to: Linux 6.x and Android 14-16 (storage model changes noted by version).
 
@@ -25,8 +25,8 @@ A mount namespace gives a process its own list of mount points. A namespace made
 
 - **Private app data.** Each app has its own user ID, and from targetSdkVersion 24 the default permissions on an app's data directory are 700 instead of 751 [10]. From Android 9, apps with targetSdkVersion 28 or higher also run in per-app SELinux sandboxes [10]. See [android-sandbox-and-processes.md](android-sandbox-and-processes.md).
 - **Encryption.** With file-based encryption each user has Credential Encrypted (CE) storage, available only after the user unlocks the device, and Device Encrypted (DE) storage, available earlier during Direct Boot [11]. Data in CE storage is unreadable before the first unlock.
-- **Shared ("external") storage.** Android 4.4 began synthesizing owners, groups and modes on shared storage from the directory layout, implemented by wrapping the raw storage in a FUSE daemon, so apps can manage their own package directories without broad permissions [12]. From Android 10 apps have a limited raw view of shared storage; they keep raw access to package-specific paths such as `Context.getExternalFilesDir()` [10][13].
-- **Per-app mount namespaces.** At Zygote fork time Android creates a mount namespace for each app and bind mounts the appropriate storage view into it. When runtime permissions are granted later, the volume daemon enters the app's namespace and mounts the upgraded view; a permission downgrade kills the app [12].
+- **Shared ("external") storage.** Android 4.4 began synthesizing owners, groups and modes on shared storage from the directory layout, implemented by wrapping the raw storage in a FUSE daemon, so apps can manage their own package directories without broad permissions [12]. From Android 10 apps have a limited raw view of shared storage. They keep raw access to package-specific paths such as `Context.getExternalFilesDir()` [10][13].
+- **Per-app mount namespaces.** At Zygote fork time Android creates a mount namespace for each app and bind mounts the appropriate storage view into it. When runtime permissions are granted later, the volume daemon enters the app's namespace and mounts the upgraded view. A permission downgrade kills the app [12].
 
 ## What this means for OpenUse
 
@@ -34,7 +34,7 @@ A mount namespace gives a process its own list of mount points. A namespace made
 - Files the agent writes to its own storage are safe from other apps but locked until first unlock if kept in CE storage [11]. Anything needed at boot must use DE storage.
 - Shared storage access is limited by the storage model of the Android version [10][13]. File tasks (photos, downloads) should go through the framework's media and document APIs.
 - A shell-level helper started over ADB has a different identity and, **Unverified** here, a different SELinux domain and mount view than the app. Check what it can see on each target device (see [adb-and-shizuku.md](adb-and-shizuku.md)).
-- Do not assume `/data` paths are visible across users or profiles; storage is per user [11].
+- Do not assume `/data` paths are visible across users or profiles. Storage is per user [11].
 
 ## Sources
 

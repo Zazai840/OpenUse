@@ -1,6 +1,6 @@
 # Android permissions and SELinux
 
-How Android grants app permissions, what special app access and app ops add, and how SELinux confines every process.
+This page explains how Android grants app permissions, what special app access and app ops allow, and how SELinux confines processes.
 
 Researched: 2026-12. Applies to: Android 10-16.
 
@@ -9,8 +9,8 @@ Researched: 2026-12. Applies to: Android 10-16.
 Android groups permissions by the scope of data or actions they unlock [1]:
 
 - **Install-time**: granted automatically at install. This includes *normal* permissions (low risk) and *signature* permissions, granted only to apps signed with the same certificate as the app or OS that defines the permission. Some signature permissions are not meant for third-party apps [1].
-- **Runtime** ("dangerous"): the app must request them and the user answers a prompt; examples are location, contacts, camera and microphone [1].
-- **Special**: tied to particular powerful operations (drawing over other apps, exact alarms, all-files access). Only the platform and OEMs define them; the protection level is `appop`. The user grants them on Settings > Apps > Special app access, with no dialog [1][2].
+- **Runtime** ("dangerous"): the app must request them and the user answers a prompt. Examples are location, contacts, camera and microphone [1].
+- **Special**: tied to particular powerful operations (drawing over other apps, exact alarms, all-files access). Only the platform and OEMs define them. The protection level is `appop`. The user grants them on Settings > Apps > Special app access, with no dialog [1][2].
 
 Services such as accessibility, autofill and VPN use service-binding signature permissions (for example `BIND_ACCESSIBILITY_SERVICE`) so that only the system can bind to them [1][3][4].
 
@@ -18,7 +18,7 @@ Services such as accessibility, autofill and VPN use service-binding signature p
 
 Neither is a runtime prompt. An accessibility service must declare `BIND_ACCESSIBILITY_SERVICE` and an intent filter, otherwise the system ignores it, and it starts only when the user turns it on in device settings [3]. A notification listener likewise must declare `BIND_NOTIFICATION_LISTENER_SERVICE` [4]. Capabilities such as reading window content are declared in the service's configuration (for example `canRetrieveWindowContent`) [3]. Behaviour is covered in [Accessibility](android-accessibility.md) and [Notifications](android-notifications.md).
 
-**Unverified:** on Android 13 and later, apps installed outside a store can have "restricted settings" that grey out enabling accessibility or notification-listener access until the user opts in via app info. The developer documentation I read does not describe it; confirm against AOSP source before relying on it, and see [ADB and Shizuku](adb-and-shizuku.md) for whether an ADB install changes this.
+**Unverified:** on Android 13 and later, apps installed outside a store can have "restricted settings" that grey out enabling accessibility or notification-listener access until the user opts in via app info. The developer documentation I read does not describe it. Confirm against AOSP source before relying on it, and see [ADB and Shizuku](adb-and-shizuku.md) for whether an ADB install changes this.
 
 ## App ops
 
@@ -26,14 +26,14 @@ Neither is a runtime prompt. An accessibility service must declare `BIND_ACCESSI
 
 ## SELinux
 
-Android uses SELinux for mandatory access control over all processes, including root, with default deny [7]. Modes are permissive (log only) and enforcing; Android ships enforcing, and a domain can be made permissive individually [7]. SELinux has been fully enforced since Android 5.0, covering more than 60 domains [7]. Policy rules grant a *type* (domain) permissions on object classes, for example `allow` rules naming `open` on class `file` [8]. Android 8.0 split policy so vendor and platform parts can be updated independently [7]. Per-app SELinux sandboxes are described in [Android sandbox and processes](android-sandbox-and-processes.md).
+Android uses SELinux for mandatory access control over all processes, including root, with default deny [7]. Modes are permissive (log only) and enforcing. Android ships enforcing, and a domain can be made permissive individually [7]. SELinux has been fully enforced since Android 5.0, covering more than 60 domains [7]. Policy rules grant a *type* (domain) permissions on object classes, for example `allow` rules naming `open` on class `file` [8]. Android 8.0 split policy so vendor and platform parts can be updated independently [7]. Per-app SELinux sandboxes are described in [Android sandbox and processes](android-sandbox-and-processes.md).
 
 ## What this means for OpenUse
 
 - Access that matters most to OpenUse (accessibility, notification listener) is user-toggled in Settings and cannot be requested by a normal runtime prompt, so setup needs a user step, or an ADB step if the shell can grant it [3][4].
-- Signature and privileged permissions are not obtainable by an ordinary APK; plan on special app access and what the ADB shell can grant ([ADB and Shizuku](adb-and-shizuku.md)).
-- SELinux confines even the ADB shell and Shizuku's process; **Unverified:** the exact SELinux domain and permission set of the shell on current Android, because the pages read do not list it.
-- Permissions can be revoked or ops changed at any time by the user; the agent must check state before each action [1].
+- Signature and privileged permissions are not obtainable by an ordinary APK. Plan on special app access and what the ADB shell can grant ([ADB and Shizuku](adb-and-shizuku.md)).
+- SELinux confines the ADB shell and Shizuku's process [7]. **Unverified:** the current Android documentation read does not state the shell's exact SELinux domain or permission set.
+- Permissions can be revoked or ops changed at any time by the user. The agent must check state before each action [1].
 
 ## Sources
 

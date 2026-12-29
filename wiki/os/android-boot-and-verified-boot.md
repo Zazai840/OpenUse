@@ -1,6 +1,6 @@
 # Android boot and Verified Boot
 
-How a stock Android device boots from the bootloader to init and zygote, and how Android Verified Boot 2.0 (vbmeta, dm-verity, rollback protection, locked and unlocked states) checks the code it runs.
+This page follows a stock Android device from bootloader to `init` and Zygote, and explains how Android Verified Boot 2.0 checks images, prevents rollback, and handles locked and unlocked bootloaders.
 
 Researched: 2026-12. Applies to: Android 10-16 (AVB since Android 8.0).
 
@@ -16,7 +16,7 @@ The central AVB structure is the VBMeta struct. It holds hash descriptors (for e
 
 ## dm-verity
 
-dm-verity stores a SHA-256 hash per block (typically 4 KiB) in a tree, so only the root hash has to be trusted [5]. It protects the filesystem after the kernel is running, so the kernel itself must already be verified by the earlier boot stages [5]. Mount-time and run-time errors differ: a failure at boot stops the boot; a run-time failure in `restart` mode reboots the device, after which the bootloader switches dm-verity to `eio` mode, where reads return I/O errors instead, until a new update is installed [3].
+dm-verity stores a SHA-256 hash per block (typically 4 KiB) in a tree, so only the root hash has to be trusted [5]. It protects the filesystem after the kernel is running, so the kernel itself must already be verified by the earlier boot stages [5]. Mount-time and run-time errors differ: a failure at boot stops the boot. A run-time failure in `restart` mode reboots the device, after which the bootloader switches dm-verity to `eio` mode, where reads return I/O errors instead, until a new update is installed [3].
 
 ## Rollback protection
 
@@ -29,19 +29,19 @@ Each VBMeta struct has a rollback index, and the device stores the last seen val
 - Changing state uses `fastboot flashing unlock` or `fastboot flashing lock`, each behind an on-device confirmation screen, and both delete personal data [2].
 - A `red` screen means dm-verity corruption or no valid OS found [2].
 
-The bootloader hands these values to Android through kernel command-line parameters, or bootconfig on Android 12 and later [2]. Key attestation reports the same state to remote parties; see [attestation and integrity](android-attestation-and-integrity.md).
+The bootloader hands these values to Android through kernel command-line parameters, or bootconfig on Android 12 and later [2]. Key attestation reports the same state to remote parties. See [attestation and integrity](android-attestation-and-integrity.md).
 
 ## From bootloader to zygote
 
-After the kernel, init runs in stages: first stage init mounts `/dev`, `/proc` and the early-mount partitions (those containing system code), then SELinux setup, then second stage init [6]. Second stage init runs boot triggers in a fixed order, including `early-fs` (starts vold), `post-fs-data` (mounts and configures `/data`, sets up encryption), `bpf-progs-loaded`, then `zygote-start`, `early-boot` and `boot` [6]. What zygote does next is covered in [processes and sandbox](android-sandbox-and-processes.md); kernel basics in [kernel and syscalls](kernel-and-syscalls.md).
+After the kernel, init runs in stages: first stage init mounts `/dev`, `/proc` and the early-mount partitions (those containing system code), then SELinux setup, then second stage init [6]. Second stage init runs boot triggers in a fixed order, including `early-fs` (starts vold), `post-fs-data` (mounts and configures `/data`, sets up encryption), `bpf-progs-loaded`, then `zygote-start`, `early-boot` and `boot` [6]. What zygote does next is covered in [processes and sandbox](android-sandbox-and-processes.md). Kernel basics in [kernel and syscalls](kernel-and-syscalls.md).
 
 ## What this means for OpenUse
 
 - OpenUse is installed over ADB on a device that keeps its bootloader locked: it needs no unlocked bootloader and no modified partitions, so it does not change the boot state (`green`) [2].
 - Anything that requires an unlocked bootloader (custom ROM, root, patched boot image) would show the orange state at boot and in attestation [2][8]. This is outside OpenUse's design.
-- dm-verity fails reads of any modified system block, so changing system files is not a route for OpenUse; use APIs, ADB and Shizuku instead [5].
-- Rollback protection means a device cannot be moved back to an older Android build to regain an old behavior; plan for the current and later versions only [3][4].
-- `/data` is mounted and configured before `zygote-start` [6]. **Unverified:** whether OpenUse's service restarts unattended after a reboot; this depends on user unlock and on how the ADB tunnel is re-established, which this page did not research.
+- dm-verity fails reads of any modified system block, so changing system files is not a route for OpenUse. Use APIs, ADB and Shizuku instead [5].
+- Rollback protection means a device cannot be moved back to an older Android build to regain an old behavior. Plan for the current and later versions only [3][4].
+- `/data` is mounted and configured before `zygote-start` [6]. **Unverified:** whether OpenUse's service restarts unattended after a reboot. This depends on user unlock and on how the ADB tunnel is re-established, which this page did not research.
 
 ## Sources
 

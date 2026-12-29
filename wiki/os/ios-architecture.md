@@ -1,20 +1,20 @@
 # iOS architecture
 
-Summary of how iOS is built: the XNU kernel, launchd and XPC, the app sandbox and containers, entitlements, mandatory code signing, the Secure Enclave and the secure boot chain.
+This page describes how iOS uses XNU, `launchd`, and XPC and how app isolation, entitlements, code signing, the Secure Enclave, and secure boot protect the system.
 
 Researched: 2026-12. Applies to: iOS 17-26 (device-security facts from Apple Platform Security guide pages dated 2021-2024).
 
 ## Kernel: XNU
 
 - XNU is the Darwin kernel used by macOS and iOS. Apple describes it as a hybrid of the Mach kernel (from Carnegie Mellon University), FreeBSD components, and IOKit, a C++ driver API [1].
-- The older Apple kernel guide splits the roles: Mach handles processor resources, scheduling, virtual memory and message-based IPC; the BSD layer provides the process model (process IDs, signals), file systems, networking, the UNIX security model and syscalls [2].
-- The XNU tree has a `security` directory for Mandatory Access Control policy interfaces and implementation [1]. **Unverified:** that the app sandbox is enforced through this directory; Apple's pages do not say so. For generic kernel and syscall concepts see [kernel-and-syscalls.md](kernel-and-syscalls.md) and [ipc.md](ipc.md).
+- The older Apple kernel guide splits the roles: Mach handles processor resources, scheduling, virtual memory and message-based IPC. The BSD layer provides the process model (process IDs, signals), file systems, networking, the UNIX security model and syscalls [2].
+- The XNU tree has a `security` directory for Mandatory Access Control policy interfaces and implementation [1]. **Unverified:** that the app sandbox is enforced through this directory. Apple's pages do not say so. For generic kernel and syscall concepts see [kernel-and-syscalls.md](kernel-and-syscalls.md) and [ipc.md](ipc.md).
 - **Unverified:** the Kernel Programming Guide is an archived document written for OS X, so details such as supported file systems are out of date for iOS. Only the Mach/BSD split is relied on here, and it matches the current XNU README [1].
 
 ## launchd and XPC
 
 - launchd starts and manages background daemons and services in per-session contexts [3].
-- XPC is a lightweight IPC mechanism. Helper processes called XPC services do work on behalf of an app; launchd launches them on demand, shuts them down when idle and restarts them after a crash [4].
+- XPC is a lightweight IPC mechanism. Helper processes called XPC services do work on behalf of an app. The `launchd` service manager launches them on demand, shuts them down when idle, and restarts them after a crash [4].
 - Apple lists privilege isolation as a purpose of XPC: each service holds only the access its job needs [4].
 - Compare with Android's [Binder](android-binder-and-intents.md) and process model in [android-sandbox-and-processes.md](android-sandbox-and-processes.md).
 
@@ -41,7 +41,7 @@ Researched: 2026-12. Applies to: iOS 17-26 (device-security facts from Apple Pla
 
 ## Secure boot chain and Secure Enclave
 
-- At power-on the application processor runs immutable Boot ROM, which holds the Apple root CA public key and verifies iBoot. iBoot then verifies the kernel. Each step checks that the next is signed by Apple. Devices with an A9 or earlier chip add a Low-Level Bootloader stage [10].
+- At power-on the application processor runs the immutable Boot ROM, which holds the Apple root CA public key and verifies iBoot. iBoot then verifies the kernel. Each step checks that the next is signed by Apple. Devices with an A9 or earlier chip add a Low-Level Bootloader stage [10].
 - A verification failure leads to DFU mode or Recovery mode, and the device must be restored over USB [10].
 - The Secure Enclave is a separate subsystem on the SoC, designed to protect sensitive data even if the application processor kernel is compromised. It has its own Boot ROM, AES engine and protected memory, and runs an Apple-customized L4 microkernel [11].
 - The Secure Enclave also performs its own secure boot of its software (sepOS), which Apple signs [10].

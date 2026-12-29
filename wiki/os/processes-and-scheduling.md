@@ -1,19 +1,19 @@
 # Processes, threads and scheduling
 
-How Linux represents processes and threads, which scheduling policies decide who gets the CPU, how cgroups limit groups of tasks, and how Android ranks processes.
+This page describes Linux processes and threads, how scheduling policies assign CPU time and cgroups limit tasks, and how Android ranks processes.
 
 Researched: 2026-12. Applies to: Linux 6.x (EEVDF from 6.6) and Android 14-16.
 
 ## Processes and threads
 
 - A process has its own address space and credentials (user, group and capability sets) [1][2]. `fork(2)` creates a child using copy-on-write pages, so memory is not copied until one side writes [3].
-- `clone(2)` creates a child, and its flags choose what it shares with the caller; with `CLONE_VM` the child shares the caller's address space, which is how threads are built [4]. Threads of one process therefore share memory, while separate processes do not (see [memory.md](memory.md)).
+- `clone(2)` creates a child, and its flags choose what it shares with the caller. With `CLONE_VM` the child shares the caller's address space, which is how threads are built [4]. Threads of one process therefore share memory, while separate processes do not (see [memory.md](memory.md)).
 - Namespaces give a process its own view of a resource: mount points, process IDs, network and others, each created with a `CLONE_NEW*` flag [5]. Mount namespaces are covered in [filesystems.md](filesystems.md). Android's per-app isolation built on user IDs is in [android-sandbox-and-processes.md](android-sandbox-and-processes.md).
 - `ptrace(2)` lets one process inspect and control another, and is gated by permission checks [6].
 
 ## Scheduling policies
 
-Linux has normal policies and real-time policies. The normal ones (`SCHED_OTHER`, `SCHED_BATCH`, `SCHED_IDLE`) have no static priority and share time using the nice value; the real-time ones (`SCHED_FIFO`, `SCHED_RR`) use static priorities 1 to 99 and always preempt normal tasks [7].
+Linux has normal policies and real-time policies. The normal ones (`SCHED_OTHER`, `SCHED_BATCH`, `SCHED_IDLE`) have no static priority and share time using the nice value. The real-time ones (`SCHED_FIFO`, `SCHED_RR`) use static priorities 1 to 99 and always preempt normal tasks [7].
 
 - A `SCHED_FIFO` thread runs until it blocks, yields or is preempted by a higher-priority real-time thread [7]. A badly written one can starve everything below it.
 - Nice values change how much CPU a normal task gets relative to others [7].
@@ -34,7 +34,7 @@ Control groups (cgroups) organize tasks into a hierarchy and apply resource cont
 - Threaded cgroups allow threads of one process to be placed in different groups for the controllers that support it [10].
 - Pressure Stall Information (PSI) reports how long tasks stall on CPU, memory or I/O, via files in `/proc/pressure/` [11].
 
-Android's userspace low-memory killer depends on memory cgroups and PSI [12]; see [memory.md](memory.md).
+Android's userspace low-memory killer depends on memory cgroups and PSI [12]. See [memory.md](memory.md).
 
 ## Android process importance
 
