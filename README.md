@@ -2,7 +2,9 @@
 
 OpenUse is an open-source agent layer for stock Android. It adds agent tools to an existing phone without replacing Android.
 
-**Status:** Builds 1 through 9 are implemented. Builds 1 through 8 have run on an Android 14 emulator. Build 9 has run on the emulator for archive and Undo; unit tests cover the remaining email behavior. Builds 3 and 6 have also run on the emulator. No release is available, and the app has not been tested on a physical phone. See [Builds 1 through 9](docs/builds.md) for details and limits. The [roadmap](docs/roadmap.md) describes work that is still planned.
+Builds 1 through 9 are implemented. Builds 1 through 8 have run on an Android 14 emulator. Build 9 has run there for archive and Undo. Unit tests cover the rest of its email behavior. Builds 3 and 6 have also run on the emulator. No release is available, and the app has not been tested on a physical phone. See [Builds 1 through 9](docs/builds.md) for details and limits. The [roadmap](docs/roadmap.md) describes work that is still planned.
+
+<a id="what-it-will-be"></a>
 
 ## What OpenUse does
 
@@ -12,7 +14,7 @@ The project is not released. The emulator is the first test target. OpenUse is i
 
 ## Install and try OpenUse
 
-Use the setup commands below to install OpenUse on an Android emulator or a connected phone. The emulator is the verified target; see [build and test results](docs/builds.md) before using a phone.
+Use the commands below to install OpenUse on an Android emulator or a connected phone. The emulator is the verified target. Read the [build and test results](docs/builds.md) before using a phone.
 
 ### Build 1: Phone joins (built, emulator only)
 
@@ -38,49 +40,20 @@ claude --mcp-config .cache/mcp.json
 ./setup.sh log
 ```
 
-OpenUse creates an access token on first start. Each tool call goes through the owner rules and is logged. See [the tool list and gate behavior](docs/builds.md#build-2-agents-drive-it-built-emulator-only).
+OpenUse creates an access token on first start. Each tool call goes through the owner rules and is logged. See [the tool list and gate behavior](docs/builds.md#build-2-agents-drive-it).
 
 ## How it is planned to work
 
 See [build details](docs/builds.md) and the [roadmap](docs/roadmap.md).
 
-### Build 1: Phone joins (built, emulator only)
-
-See [build details](docs/builds.md).
-
-### Build 2: Agents drive it (built, emulator only)
-
-See [build details](docs/builds.md).
-
-### Build 3: Approval inbox (unit-tested and run on an Android 14 emulator)
-
-See [build details](docs/builds.md).
-
-### Build 4: Tasks from the phone (emulator only)
-
-See [build details](docs/builds.md).
-
-### Connect your own computer and model
-
-See [build details](docs/builds.md).
-
-### Build 5: Home screen (emulator only)
-
-See [build details](docs/builds.md).
-
-### Build 6: Approvals the phone runs, and notification replies (part 1 of task pack 1; unit-tested)
-
-See [build details](docs/builds.md).
-
-### Build 7: Message sweeps (part 3 of task pack 1; emulator only)
-
-See [build details](docs/builds.md).
-
-### Build 8: Calendar and alarms (part 2 of task pack 1; run on an Android 14 emulator)
-
-See [build details](docs/builds.md).
-
-### Build 9: Email by screen in Gmail (part 4 of task pack 1; emulator for Undo, unit tests for the rest)
+<a id="build-3-approval-inbox-unit-tested-and-run-on-an-android-14-emulator"></a>
+<a id="build-4-tasks-from-the-phone-emulator-only"></a>
+<a id="connect-your-own-computer-and-model"></a>
+<a id="build-5-home-screen-emulator-only"></a>
+<a id="build-6-approvals-the-phone-runs-and-notification-replies-part-1-of-task-pack-1-unit-tested"></a>
+<a id="build-7-message-sweeps-part-3-of-task-pack-1-emulator-only"></a>
+<a id="build-8-calendar-and-alarms-part-2-of-task-pack-1-run-on-an-android-14-emulator"></a>
+<a id="build-9-email-by-screen-in-gmail-part-4-of-task-pack-1-emulator-for-undo-unit-tests-for-the-rest"></a>
 
 See [build details](docs/builds.md).
 
@@ -88,19 +61,10 @@ See [build details](docs/builds.md).
 
 See the [roadmap](docs/roadmap.md).
 
-### Three lanes
-
-See the [roadmap](docs/roadmap.md).
-
-### Approval inbox and batching
-
-See the [roadmap](docs/roadmap.md).
-
-### Use map
-
-See the [roadmap](docs/roadmap.md).
-
-### Order of work
+<a id="three-lanes"></a>
+<a id="approval-inbox-and-batching"></a>
+<a id="use-map"></a>
+<a id="order-of-work"></a>
 
 See the [roadmap](docs/roadmap.md).
 

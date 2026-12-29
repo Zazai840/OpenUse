@@ -1,6 +1,6 @@
 # Android screen capture
 
-The routes for getting pixels off the screen, and what consent and secure-window rules apply to each.
+Ways to capture screen pixels. Consent and secure-window rules for each method.
 
 Researched: 2026-12. Applies to: Android 14-17.
 
@@ -14,12 +14,12 @@ Researched: 2026-12. Applies to: Android 14-17.
 
 ## Accessibility screenshots
 
-- `takeScreenshot()` needs `canTakeScreenshot` in the service metadata; it fails when a window has secure content or when called again too soon [4]. The reference page describes no per-capture consent prompt, only the user enabling the service [4]. **Unverified:** the minimum API level and the exact minimum interval; the reference page did not state them. See [accessibility](android-accessibility.md).
+- `takeScreenshot()` needs `canTakeScreenshot` in the service metadata. It fails when a window has secure content or when called again too soon [4]. The reference page describes no per-capture consent prompt, only the user enabling the service [4]. **Unverified:** the minimum API level and the exact minimum interval. The reference page did not state them. See [accessibility](android-accessibility.md).
 
 ## Shell and UiAutomation
 
 - `UiAutomation.takeScreenshot()` returns a bitmap or null [5]. The shell package requests `READ_FRAME_BUFFER` and `CAPTURE_VIDEO_OUTPUT` [6].
-- **Unverified:** the `screencap` command's flags (`-p` for PNG output is the commonly used one); the source file could not be fetched.
+- **Unverified:** the `screencap` command's flags (`-p` for PNG output is the commonly used one). The source file could not be fetched.
 
 ## Secure content
 
@@ -29,10 +29,10 @@ Researched: 2026-12. Applies to: Android 14-17.
 
 ## What this means for OpenUse
 
-- MediaProjection needs a fresh user tap per session, so an unattended agent cannot depend on it; reserve it for supervised sessions.
+- MediaProjection needs a fresh user tap per session, so an unattended agent cannot depend on it. Reserve it for supervised sessions.
 - Accessibility `takeScreenshot()` is the lowest-friction capture once the service is enabled, but expect blank or refused results on banking, password and DRM screens [4][7].
 - Prefer the accessibility tree for text and use screenshots as a second signal for custom-drawn UI ([accessibility](android-accessibility.md)).
-- **Unverified:** that no consent prompt applies to shell capture; only the permission grants were confirmed. A shell-level process holds the capture permissions [5][6] so Shizuku is the unattended fallback; see [ADB and Shizuku](adb-and-shizuku.md).
+- **Unverified:** that no consent prompt applies to shell capture. Only the permission grants were confirmed. A shell-level process holds the capture permissions [5][6] so Shizuku is the unattended fallback. See [ADB and Shizuku](adb-and-shizuku.md).
 - Treat `FLAG_SECURE` as a boundary to respect and report, not bypass.
 
 ## Sources

@@ -1,6 +1,6 @@
 # Android architecture
 
-The layers of the Android stack, from the Linux kernel to apps, and where an agent layer can attach.
+The Android stack from the Linux kernel to apps. Where an agent app fits in those layers.
 
 Researched: 2026-12. Applies to: Android 14-16 (AOSP architecture documentation).
 
@@ -9,7 +9,7 @@ Researched: 2026-12. Applies to: Android 14-16 (AOSP architecture documentation)
 Android's open-source documentation describes the stack as these layers, top to bottom [1]:
 
 - **Apps**: third-party apps use only the public Android API. Privileged apps also use the System API (`@SystemApi`) and must be preinstalled. Device-manufacturer apps may call unstable framework internals, so they ship in the system image [1].
-- **Android framework**: Java classes and precompiled code. Framework code runs inside each app's process; parts of it are public API, parts are for OEMs only [1].
+- **Android framework**: Java classes and precompiled code. Framework code runs inside each app's process. Parts of it are public API, parts are for OEMs only [1].
 - **System services**: focused components such as `system_server`, SurfaceFlinger and the media service. Framework API calls reach hardware by talking to these services [1].
 - **Android runtime (ART)**: translates app bytecode into processor-specific instructions [1].
 - **HAL**: a standard interface that hardware vendors implement, so higher layers do not depend on driver details [1][2].
@@ -18,7 +18,7 @@ Android's open-source documentation describes the stack as these layers, top to 
 
 ## HALs: HIDL and AIDL
 
-Since Android 8 every HAL has a standard interface, and HALs written for Android 8 and later are "binderized": they run in a separate process from their client and register with a service manager [2]. HIDL is deprecated as of Android 13; new HALs use AIDL, though existing HIDL HALs remain supported [2]. AIDL for HALs arrived in Android 11 and must use a stable AIDL interface between `system` and `vendor` images [3]. The IPC mechanism underneath is Binder: [Binder, AIDL and intents](android-binder-and-intents.md).
+Since Android 8 every HAL has a standard interface, and HALs written for Android 8 and later are "binderized": they run in a separate process from their client and register with a service manager [2]. HIDL is deprecated as of Android 13. New HALs use AIDL, though existing HIDL HALs remain supported [2]. AIDL for HALs arrived in Android 11 and must use a stable AIDL interface between `system` and `vendor` images [3]. The IPC mechanism underneath is Binder: [Binder, AIDL and intents](android-binder-and-intents.md).
 
 ## Kernel and GKI
 
@@ -26,7 +26,7 @@ Before the Generic Kernel Image (GKI) project, device kernels were customised by
 
 ## Compatibility and updates
 
-AOSP-compatible devices meet the Compatibility Definition Document; Android-compatible devices additionally meet the Vendor Software Requirements and pass VTS and CTS [1]. From 2026 Google publishes AOSP source in Q2 and Q4 [1]. Treble-style separation means a newer platform can run on an older vendor image, but not the reverse [5].
+AOSP-compatible devices meet the Compatibility Definition Document. Android-compatible devices additionally meet the Vendor Software Requirements and pass VTS and CTS [1]. From 2026 Google publishes AOSP source in Q2 and Q4 [1]. Treble-style separation means a newer platform can run on an older vendor image, but not the reverse [5].
 
 ## Where the process model begins
 
@@ -35,9 +35,9 @@ The `init` daemon starts the Zygote, the parent of all system and app processes 
 ## What this means for OpenUse
 
 - An APK installed over ADB is a plain third-party app: it sees only the public Android API, not the System API or framework internals [1].
-- Apps cannot reach HALs or system services directly; they go through framework APIs that call into `system_server` over Binder [1][2].
+- Apps cannot reach HALs or system services directly. They go through framework APIs that call into `system_server` over Binder [1][2].
 - The privileged tier (System API, preinstalled apps) is unreachable without a custom ROM, so OpenUse should plan on public APIs plus whatever the ADB shell can do ([ADB and Shizuku](adb-and-shizuku.md)).
-- Behaviour varies by vendor image and kernel; GKI narrows kernel variation but not framework changes by OEMs, so test on several devices.
+- Behaviour varies by vendor image and kernel. GKI narrows kernel variation but not framework changes by OEMs, so test on several devices.
 
 ## Sources
 

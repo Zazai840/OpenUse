@@ -1,31 +1,31 @@
 # Android input injection
 
-How touch and key events reach apps, and which routes a non-system app can use to inject them.
+How Android routes touch and key events to apps. Which event-injection methods a non-system app can use.
 
 Researched: 2026-12. Applies to: Android 13-17.
 
 ## The pipeline
 
 - Events flow from device firmware to the Linux kernel driver, then `EventHub`, `InputReader` and `InputDispatcher`, which forwards them to the right window [1].
-- `EventHub` opens the `evdev` driver of each input device; `InputReader` decodes events by device class into Android input events [1].
+- `EventHub` opens each input device's `evdev` driver [1]. `InputReader` decodes its events into Android input events based on the device class [1].
 - The overview page has no section on injected events and does not mention `InputManagerService` [1].
 - Touch screens almost always need an input device configuration (`.idc`) file [2].
 
 ## Ways to inject
 
-- **INJECT_EVENTS permission.** The shell package's manifest requests `INJECT_EVENTS` under "Internal permissions granted to the shell" [3]. The public `Manifest.permission` reference does not list it, and `InputManager` has no public `injectInputEvent` [4][5]. **Unverified:** its protection level, and so whether third-party apps can hold it; the manifest text read did not show it. 
+- **INJECT_EVENTS permission.** The shell package's manifest requests `INJECT_EVENTS` under "Internal permissions granted to the shell" [3]. The public `Manifest.permission` reference does not list it, and `InputManager` has no public `injectInputEvent` [4][5]. **Unverified:** its protection level, and so whether third-party apps can hold it. The manifest text read did not show it.
 - **UiAutomation.** `UiAutomation.injectInputEvent(event, sync)` injects arbitrary events simulating keyboards and touch devices [6]. It also offers `takeScreenshot()`, `executeShellCommand()` ("similar to running adb shell") and `adoptShellPermissionIdentity()`, which lets code call APIs protected by permissions "granted to the shell UID" [6]. It is obtained through instrumentation, with flags such as `FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES` [6].
-- **UI Automator.** `UiDevice` wraps this with `click`, `swipe`, `pressKeyCode` and `takeScreenshot`; its `executeShellCommand` is marked discouraged [7].
-- **`adb shell input`.** SELinux policy comments name the `input` command and `UiAutomation#injectInputEvent` as the sanctioned routes, and a neverallow stops the shell domain writing to input device nodes directly ("an abuse vector") [8]. The same policy allows shell `uhid` access for input injection [8]. **Unverified:** the exact subcommands (`tap`, `swipe`, `text`, `keyevent`...); the source file could not be fetched.
-- **Accessibility gestures and node actions.** `dispatchGesture()` and `performAction()` need no shell access; see [accessibility](android-accessibility.md).
+- **UI Automator.** `UiDevice` wraps this with `click`, `swipe`, `pressKeyCode` and `takeScreenshot`. Its `executeShellCommand` is marked discouraged [7].
+- **`adb shell input`.** SELinux policy comments name the `input` command and `UiAutomation#injectInputEvent` as the sanctioned routes, and a neverallow stops the shell domain writing to input device nodes directly ("an abuse vector") [8]. The same policy allows shell `uhid` access for input injection [8]. **Unverified:** the exact subcommands (`tap`, `swipe`, `text`, `keyevent`...). The source file could not be fetched.
+- **Accessibility gestures and node actions.** `dispatchGesture()` and `performAction()` need no shell access. See [accessibility](android-accessibility.md).
 
 ## What this means for OpenUse
 
-- Prefer node actions (`ACTION_CLICK`, `ACTION_SET_TEXT`) where a node exists; they target UI elements, not coordinates, and survive layout changes ([accessibility](android-accessibility.md)).
+- Prefer node actions (`ACTION_CLICK`, `ACTION_SET_TEXT`) where a node exists. They target UI elements, not coordinates, and survive layout changes ([accessibility](android-accessibility.md)).
 - Use `dispatchGesture()` for swipes and taps on custom-drawn views. No ADB step is needed.
-- A Shizuku-based shell process (UID 2000) holds `INJECT_EVENTS` [3], so it can inject raw events and run `input`; see [ADB and Shizuku](adb-and-shizuku.md). Treat this as the fallback when no accessibility node exists.
-- Kernel-level injection from the shell is blocked by policy [8]; do not plan on `/dev/input` writes.
-- Injected input may still be refused by secure windows and system dialogs. **Unverified:** the exact set of surfaces; test per Android version.
+- A Shizuku-based shell process (UID 2000) holds `INJECT_EVENTS` [3], so it can inject raw events and run `input`. See [ADB and Shizuku](adb-and-shizuku.md). Treat this as the fallback when no accessibility node exists.
+- Kernel-level injection from the shell is blocked by policy [8]. Do not plan on `/dev/input` writes.
+- Injected input may still be refused by secure windows and system dialogs. **Unverified:** the exact set of surfaces. Test per Android version.
 
 ## Sources
 

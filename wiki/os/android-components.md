@@ -1,16 +1,16 @@
 # Android app components and background execution
 
-What activities, services, broadcast receivers and content providers are, and the limits Android puts on running them in the background.
+How Android activities, services, broadcast receivers, and content providers work. How Android limits background execution.
 
 Researched: 2026-12. Applies to: Android 12-16.
 
 ## The four components
 
-Every app is built from components declared in its manifest. Their code runs on the process's main thread unless the app starts other threads; blocking it for more than a few seconds causes an "application not responding" (ANR) dialog [1].
+Every app is built from components declared in its manifest. Their code runs on the process's main thread unless the app starts other threads. Blocking it for more than a few seconds causes an "application not responding" (ANR) dialog [1].
 
 - **Activity**: one screen. Activities are arranged in a *task*, a stack called the back stack, in the order they were opened [2]. Launch modes change this: with `singleTask` the system reuses an existing instance in a task with the same affinity, calls `onNewIntent()`, and destroys the activities above it [2].
-- **Service**: work without UI. A service runs on the main thread of its hosting process unless told otherwise [3]. A *started* service runs until stopped; a *bound* service lives only while clients are bound, and one can be both [4][5].
-- **Broadcast receiver**: reacts to system or app events delivered as intents; the process is only protected while `onReceive()` runs [6][7].
+- **Service**: work without UI. A service runs on the main thread of its hosting process unless told otherwise [3]. A *started* service runs until stopped. A *bound* service lives only while clients are bound, and one can be both [4][5].
+- **Broadcast receiver**: reacts to system or app events delivered as intents. The process is only protected while `onReceive()` runs [6][7].
 - **Content provider**: manages access to a central data repository and is the supported way to share data between apps, with permissions enforced per provider [8].
 
 Intents, filters and `exported` are in [Binder, AIDL and intents](android-binder-and-intents.md).
@@ -21,8 +21,8 @@ A foreground service performs work the user can notice and shows a status bar no
 
 - `mediaProjection`: the app must first call `createScreenCaptureIntent()`, which shows the user's consent prompt. See [Screen capture](android-screen-capture.md).
 - `camera`, `location`, `microphone`: need the runtime permission, which is "while-in-use".
-- `specialUse`: for cases no other type covers; the manifest must describe the use, and it is reviewed on Play submission.
-- `mediaProcessing` has a system timeout; after it `onTimeout()` is called and the service must stop within seconds or the app gets an ANR. `onTimeout()` is not available on Android 14 or lower [10].
+- `specialUse`: for cases no other type covers. The manifest must describe the use, and it is reviewed on Play submission.
+- `mediaProcessing` has a system timeout. After it `onTimeout()` is called and the service must stop within seconds or the app gets an ANR. `onTimeout()` is not available on Android 14 or lower [10].
 
 ## Starting from the background
 
@@ -32,15 +32,15 @@ For activities, background starts are blocked unless, among others, the app has 
 
 ## Other background limits
 
-- Android 8: idle apps are limited in using background services; apps targeting 26+ cannot register manifest receivers for most implicit broadcasts, with exceptions such as `BOOT_COMPLETED` and `LOCALE_CHANGED` [13][7].
-- Doze and App Standby defer background CPU, network and alarms; apps on the exemption list can use the network and hold partial wake locks during Doze, but regular alarms still do not fire [14].
+- Android 8: idle apps are limited in using background services. Apps targeting 26+ cannot register manifest receivers for most implicit broadcasts, with exceptions such as `BOOT_COMPLETED` and `LOCALE_CHANGED` [13][7].
+- Doze and App Standby defer background CPU, network and alarms. Apps on the exemption list can use the network and hold partial wake locks during Doze, but regular alarms still do not fire [14].
 - Android 16 enforces job runtime quotas based on standby bucket and whether a job runs alongside a foreground service [15].
 - Android 12+ blocks starting activities from services or receivers acting as notification trampolines [5].
 
 ## What this means for OpenUse
 
-- Run the MCP server in a foreground service; for screen capture it must be a `mediaProjection` service started after the user's consent prompt [10].
-- Do not expect to start foreground services or activities freely from the background; start work from a user-visible state, a notification action, or the accessibility service where documented [11][12]. **Unverified:** whether an enabled accessibility service counts as a background-start exemption; it is not in the list read.
+- Run the MCP server in a foreground service. For screen capture it must be a `mediaProjection` service started after the user's consent prompt [10].
+- Do not expect to start foreground services or activities freely from the background. Start work from a user-visible state, a notification action, or the accessibility service where documented [11][12]. **Unverified:** whether an enabled accessibility service counts as a background-start exemption. It is not in the list read.
 - Ask the user to disable battery optimization for the app to reduce Doze and standby effects, and note vendor skins may add stricter kills [14].
 - Prefer content providers and intents over private files when exchanging data with other apps [8].
 

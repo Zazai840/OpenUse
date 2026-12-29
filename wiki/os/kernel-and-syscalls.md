@@ -1,6 +1,6 @@
 # Kernel and system calls
 
-What the kernel is, how user programs cross into it through system calls, and how Linux (and so Android) restricts that boundary.
+What the kernel does. How user programs call it through system calls. How Linux and Android restrict those calls.
 
 Researched: 2026-12. Applies to: Linux 6.x and Android 14-16 kernels; XNU contrast from Apple's archived documentation.
 
@@ -29,13 +29,13 @@ Seccomp lets a process install a Berkeley Packet Filter (BPF) program that is ru
 
 Linux is a monolithic kernel: drivers, filesystems and networking run inside the kernel. Android adds a Generic Kernel Image (GKI), a common kernel with vendor code split into loadable modules behind a stable module interface, to reduce fragmentation [7].
 
-XNU, the kernel of macOS and iOS, is not a bare Mach microkernel. Apple documents its kernel environment as the Mach kernel plus BSD, the I/O Kit, file systems and networking, "often referred to collectively as the kernel" [8]. Calls therefore come through three programming interfaces rather than one. iOS is covered in [ios-architecture.md](ios-architecture.md).
+XNU, the kernel of macOS and iOS, is not a bare Mach microkernel. Apple documents its kernel environment as the Mach kernel plus BSD, the I/O Kit, file systems and networking, "often referred to collectively as the kernel" [8]. Calls therefore come through three programming interfaces rather than one. IOS is covered in [ios-architecture.md](ios-architecture.md).
 
 ## What this means for OpenUse
 
 - Everything OpenUse does (reading the screen, injecting input, listing processes) ends as a kernel decision made from the caller's credentials. App-level code runs as an unprivileged app user and gets only what the kernel and SELinux permit [3][6].
 - The seccomp filter [6] means that some raw system calls are unavailable to the APK even if the code tries them. Plan on Android framework APIs, not raw kernel interfaces.
-- Shell-level access through ADB or Shizuku (see [adb-and-shizuku.md](adb-and-shizuku.md)) runs under a different, more privileged identity than the app, which is why it can do things the APK cannot. The kernel boundary is the same; only the credentials differ.
+- Shell-level access through ADB or Shizuku (see [adb-and-shizuku.md](adb-and-shizuku.md)) runs under a different, more privileged identity than the app, which is why it can do things the APK cannot. The kernel boundary is the same. Only the credentials differ.
 - Kernel behavior depends on the vendor's GKI build [7], so test on several devices rather than assuming one kernel version.
 
 ## Sources
